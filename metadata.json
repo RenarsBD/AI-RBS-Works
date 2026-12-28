@@ -1,0 +1,6 @@
+{
+  "name": "AI Leader Apps",
+  "description": "A single landing page collecting AI decision-framework apps from the course Become an AI Transformation Leader.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

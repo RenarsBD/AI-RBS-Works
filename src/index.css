@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Space Grotesk", sans-serif;
+  --font-sans: "Inter", sans-serif;
+  --color-ink: #06343C;
+  --color-ink-muted: #2F5A61;
+  --color-accent: #077A7F;
+  --color-accent-deep: #08686E;
+  --color-chip-border: #7CCFC8;
+  --color-card-border: #A5DDD7;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background-color: #BFF0EC;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+
+  body {
+    margin: 0;
+    overflow-x: clip;
+  }
+
+  a:focus-visible,
+  button:focus-visible {
+    outline: 2px solid #077A7F;
+    outline-offset: 3px;
+  }
+}
+
+.page-gradient {
+  background: linear-gradient(180deg, #BFF0EC 0%, #E3F8F4 45%, #F6F3E6 100%);
+}
+
+.hero-glow {
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.85), transparent 70%);
+}
+
+.app-card {
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid #A5DDD7;
+  box-shadow: 0 12px 32px rgba(13, 110, 116, 0.12);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.app-card:hover {
+  transform: translateY(-2px);
+  border-color: #7CCFC8;
+  box-shadow: 0 16px 38px rgba(13, 110, 116, 0.16);
+}
+
+.app-card:target {
+  border-color: #077A7F;
+  box-shadow: 0 0 0 3px rgba(7, 122, 127, 0.2), 0 16px 38px rgba(13, 110, 116, 0.18);
+}
+
+.question-chip {
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.question-chip:hover {
+  background-color: #F4FCFB;
+  border-color: #077A7F;
+  box-shadow: 0 6px 16px rgba(13, 110, 116, 0.12);
+  transform: translateY(-1px);
+}

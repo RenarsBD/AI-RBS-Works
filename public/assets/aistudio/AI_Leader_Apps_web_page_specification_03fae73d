@@ -1,0 +1,119 @@
+﻿AI Leader Apps: web page specification
+Prepared 28 December 2026 · Based on design D (Turquoise A + C)
+Purpose
+A single landing page that collects AI decision-framework apps from the course Become an AI Transformation Leader. A visitor picks a question and jumps to the matching app card.
+The background artwork is supplied separately as water-web.svg. Use that file as is.
+Page structure
+1. Navigation bar
+2. Hero: eyebrow, headline, subtitle, six question chips
+3. Grid of six app cards
+There is no footer in this design.
+Exact text
+Browser tab title: AI Leader Apps
+Navigation
+* Logo: ◆ AI Leader Apps (only the diamond is colored #077A7F)
+* Links: Apps · Frameworks · About the course
+Hero
+* Eyebrow: Become an AI Transformation Leader
+* Headline: What AI decision are you facing? (the words “you facing?” are colored #077A7F)
+* Subtitle: Pick a question and jump to the app that helps you decide.
+Chips and cards
+Each chip shows the question and links to its card (#app0 to #app5). Each card shows the question, app name, description and the link “Open app →”.
+ID
+	Question
+	App name
+	Description
+	app0
+	Where should we start?
+	Use-Case Prioritizer
+	Score AI ideas by value and feasibility.
+	app1
+	Should we build or buy?
+	Build vs Buy Advisor
+	Compare building, buying and partnering.
+	app2
+	Is this safe to launch?
+	Risk & Ethics Check
+	Review bias, privacy and oversight risks.
+	app3
+	Are we ready?
+	Readiness Assessor
+	Find gaps in data, skills and process.
+	app4
+	Is it worth it?
+	ROI Estimator
+	Frame costs, benefits and assumptions.
+	app5
+	Who stays accountable?
+	Human-in-the-Loop Map
+	Decide what AI does and people approve.
+	The app names and descriptions are samples, to be replaced with the real course apps. All navigation and “Open app” links are placeholders (#).
+Colors
+Use
+	Value
+	Page background, top to bottom
+	linear gradient #BFF0EC 0%, #E3F8F4 45%, #F6F3E6 100%
+	Main text
+	#06343C
+	Secondary text
+	#2F5A61
+	Accent (logo mark, headline)
+	#077A7F
+	Eyebrow, card question, card link
+	#08686E
+	Chip fill / border
+	#FFFFFF / #7CCFC8
+	Card fill / border
+	rgba(255,255,255,0.86) / #A5DDD7
+	Card shadow
+	0 12px 32px rgba(13,110,116,0.12)
+	Hero glow
+	radial-gradient(ellipse at center, rgba(255,255,255,0.85), transparent 70%)
+	Typography
+Google Fonts: Space Grotesk (500, 700) for the logo and headings, Inter (400, 600) for everything else. Fallback: sans-serif.
+Element
+	Size and weight
+	Logo
+	20px, Space Grotesk bold
+	Headline
+	58px, Space Grotesk bold, line height 1.1
+	Subtitle
+	19px
+	Eyebrow
+	16px, 600
+	Card question
+	14px, 600
+	Card app name
+	23px, Space Grotesk bold
+	Card description
+	16px, line height 1.5
+	Card link
+	16px, 600
+	Layout
+* Page: minimum height 1100px, padding 32px top and bottom, 24px sides.
+* Content: maximum width 1120px, centered, 40px between sections.
+* Navigation: logo left, links right with 28px gaps; wraps on narrow screens.
+* Hero: centered column, 22px gaps, 28px vertical padding.
+* Chips: centered, wrapping, maximum width 760px, 10px gaps, minimum height 44px, side padding 18px, fully rounded, 1px border.
+* Card grid: repeat(auto-fit, minmax(300px, 1fr)), 20px gaps.
+* Card: padding 26px, corner radius 22px, 1px border, 12px gaps. Card link has 12px vertical padding.
+* Links have no underline until hover.
+Background water web
+* Place water-web.svg behind all content, covering the whole page, anchored top center and cropped to fill (viewBox 1440 × 1240, xMidYMin slice). It must not capture clicks and is hidden from screen readers.
+* White lines in perspective: fine in the distance (top), bolder in the foreground (bottom).
+* Three depth bands: stroke 1.4, 2.2 and 3.2px at 65%, 78% and 85% opacity, round line ends.
+* Irregular curved cells, with breaks in the outlines of roughly a fifth of them.
+* The page gradient sits under the SVG.
+Build notes
+Plain HTML and CSS are enough; no JavaScript is required.
+Recommended additions that are not in the mockup:
+* Scale the headline for phones, for example font-size clamp(36px, 6vw, 58px).
+* Add smooth scrolling for chip links, turned off when the visitor prefers reduced motion.
+* Add a visible keyboard focus outline on links and chips.
+* Check the grid on screens narrower than 350px, using minmax(min(300px, 100%), 1fr).
+Acceptance checks
+* All text matches this document exactly.
+* Every chip jumps to its card.
+* The layout has no sideways scrolling on a phone.
+* Text stays readable over the background lines.
+ /
