@@ -3,11 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { useEffect, useState } from 'react';
+import { BuildVsBuyAdvisor } from './advisor/BuildVsBuyAdvisor';
+
 interface DecisionApp {
   id: string;
   question: string;
   name: string;
   description: string;
+  route?: string;
 }
 
 const DECISION_APPS: DecisionApp[] = [
@@ -22,6 +26,7 @@ const DECISION_APPS: DecisionApp[] = [
     question: 'Should we build or buy?',
     name: 'Build vs Buy Advisor',
     description: 'Compare building, buying and partnering.',
+    route: '#build-vs-buy',
   },
   {
     id: 'app2',
@@ -51,7 +56,48 @@ const DECISION_APPS: DecisionApp[] = [
 
 const NAV_LINKS = ['Apps', 'Frameworks', 'About the course'];
 
+const isAdvisorHash = (hash: string) =>
+  hash === '#build-vs-buy' ||
+  hash === '#explorer' ||
+  hash === '#diagnostic' ||
+  hash === '#portfolio';
+
 export default function App() {
+  const [activeView, setActiveView] = useState<'home' | 'build-vs-buy'>(() =>
+    typeof window !== 'undefined' && isAdvisorHash(window.location.hash)
+      ? 'build-vs-buy'
+      : 'home',
+  );
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      if (isAdvisorHash(window.location.hash)) {
+        setActiveView('build-vs-buy');
+      } else {
+        setActiveView('home');
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  const openAdvisor = () => {
+    window.location.hash = 'build-vs-buy';
+    setActiveView('build-vs-buy');
+  };
+
+  const backToHome = () => {
+    if (window.location.hash) {
+      window.history.pushState(null, '', window.location.pathname + window.location.search);
+    }
+    setActiveView('home');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  if (activeView === 'build-vs-buy') {
+    return <BuildVsBuyAdvisor onBack={backToHome} />;
+  }
+
   return (
     <div className="page-gradient relative isolate min-h-[1100px] overflow-x-clip px-6 py-8">
       <img
@@ -139,17 +185,29 @@ export default function App() {
                     {app.question}
                   </p>
                   <h2 className="font-display text-[23px] font-bold leading-[1.2] tracking-[-0.01em] text-ink">
-                    {app.name}
+                    {app.route ? (
+                      <a
+                        href={app.route}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openAdvisor();
+                        }}
+                        className="text-ink no-underline transition-colors hover:text-[#077A7F] hover:underline"
+                      >
+                        {app.name}
+                      </a>
+                    ) : (
+                      <a
+                        href="#"
+                        className="text-ink no-underline transition-colors hover:text-[#077A7F] hover:underline"
+                      >
+                        {app.name}
+                      </a>
+                    )}
                   </h2>
                   <p className="text-[16px] font-normal leading-[1.5] text-ink-muted">
                     {app.description}
                   </p>
-                  <a
-                    href="#"
-                    className="mt-auto inline-flex w-fit items-center py-3 text-[16px] font-semibold text-accent-deep no-underline hover:underline"
-                  >
-                    Open app →
-                  </a>
                 </article>
               ))}
             </div>

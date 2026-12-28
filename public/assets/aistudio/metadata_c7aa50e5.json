@@ -1,0 +1,6 @@
+{
+  "name": "Build, Buy, or Partner",
+  "description": "An interactive enterprise AI decision lens to decide when to build, buy, or partner on AI capabilities based on differentiation and control need.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
