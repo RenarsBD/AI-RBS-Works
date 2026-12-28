@@ -34,6 +34,59 @@ function readStorage<T>(key: string, fallback: T): T {
   }
 }
 
+function readBoolean(key: string, fallback: boolean): boolean {
+  const val = readStorage<unknown>(key, fallback);
+  return typeof val === 'boolean' ? val : fallback;
+}
+
+function readThresholds(): ThresholdConfig {
+  const val = readStorage<unknown>(STORAGE_KEYS.thresholds, DEFAULT_THRESHOLDS);
+  if (!val || typeof val !== 'object') return DEFAULT_THRESHOLDS;
+  const candidate = val as Record<string, unknown>;
+  const diff = Number(candidate.differentiation);
+  const ctrl = Number(candidate.control);
+  return {
+    differentiation: Number.isFinite(diff)
+      ? Math.max(25, Math.min(80, Math.round(diff)))
+      : DEFAULT_THRESHOLDS.differentiation,
+    control: Number.isFinite(ctrl)
+      ? Math.max(20, Math.min(80, Math.round(ctrl)))
+      : DEFAULT_THRESHOLDS.control,
+  };
+}
+
+function readCapabilities(): SavedCapability[] {
+  const val = readStorage<unknown>(STORAGE_KEYS.capabilities, []);
+  if (!Array.isArray(val)) return [];
+  const validDecisions = new Set(['build', 'buy', 'partner']);
+  return val
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => {
+      const name = typeof item.name === 'string' ? item.name.trim() : '';
+      const diff = Number(item.differentiation);
+      const ctrl = Number(item.control);
+      if (!name || !Number.isFinite(diff) || !Number.isFinite(ctrl)) return null;
+      const safeDiff = clampScore(diff);
+      const safeCtrl = clampScore(ctrl);
+      const decision =
+        typeof item.decision === 'string' && validDecisions.has(item.decision)
+          ? (item.decision as SavedCapability['decision'])
+          : evaluateDecision(safeDiff, safeCtrl, DEFAULT_THRESHOLDS);
+      return {
+        id: typeof item.id === 'string' && item.id ? item.id : `${Date.now()}-${Math.random()}`,
+        name,
+        owner: typeof item.owner === 'string' ? item.owner : '',
+        note: typeof item.note === 'string' ? item.note : '',
+        differentiation: safeDiff,
+        control: safeCtrl,
+        decision,
+        updatedAt:
+          typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString(),
+      };
+    })
+    .filter((item): item is SavedCapability => item !== null);
+}
+
 interface BuildVsBuyAdvisorProps {
   onBack: () => void;
 }
@@ -41,15 +94,13 @@ interface BuildVsBuyAdvisorProps {
 export function BuildVsBuyAdvisor({ onBack }: BuildVsBuyAdvisorProps) {
   const [differentiation, setDifferentiation] = useState(DEFAULT_POSITION.differentiation);
   const [control, setControl] = useState(DEFAULT_POSITION.control);
-  const [thresholds, setThresholds] = useState<ThresholdConfig>(() =>
-    readStorage(STORAGE_KEYS.thresholds, DEFAULT_THRESHOLDS),
-  );
+  const [thresholds, setThresholds] = useState<ThresholdConfig>(readThresholds);
 
   const [guideDismissed, setGuideDismissed] = useState<boolean>(() =>
-    readStorage(STORAGE_KEYS.guideDismissed, false),
+    readBoolean(STORAGE_KEYS.guideDismissed, false),
   );
   const [tipDismissed, setTipDismissed] = useState<boolean>(() =>
-    readStorage(STORAGE_KEYS.tipDismissed, false),
+    readBoolean(STORAGE_KEYS.tipDismissed, false),
   );
 
   const [showReferences, setShowReferences] = useState(true);
@@ -63,9 +114,8 @@ export function BuildVsBuyAdvisor({ onBack }: BuildVsBuyAdvisorProps) {
     note: string;
   }>({ name: '', owner: '', note: '' });
 
-  const [savedCapabilities, setSavedCapabilities] = useState<SavedCapability[]>(() =>
-    readStorage(STORAGE_KEYS.capabilities, []),
-  );
+  const [savedCapabilities, setSavedCapabilities] =
+    useState<SavedCapability[]>(readCapabilities);
 
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [tipsDrawerOpen, setTipsDrawerOpen] = useState(false);

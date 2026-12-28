@@ -60,7 +60,10 @@ export function PortfolioSection({
 
   const handleExportCsv = () => {
     if (enriched.length === 0) return;
-    const escape = (val: string) => `"${val.replaceAll('"', '""')}"`;
+    const escape = (val: string) => {
+      const safe = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+      return `"${safe.replaceAll('"', '""')}"`;
+    };
     const header = ['Capability', 'Call', 'Differentiation', 'Control Need', 'Owner', 'Notes'];
     const rows = enriched.map((item) => [
       escape(item.name),

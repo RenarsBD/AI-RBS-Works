@@ -25,6 +25,11 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          // Avoid publishing raw uploaded workspace attachments in production bundles.
+          const distUploadedAssets = path.resolve(distDir, 'assets', 'aistudio');
+          if (fs.existsSync(distUploadedAssets)) {
+            fs.rmSync(distUploadedAssets, {recursive: true, force: true});
+          }
         },
       },
     ],
