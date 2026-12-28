@@ -165,7 +165,7 @@ export default function App() {
                 <a
                   key={app.id}
                   href={`#${app.id}`}
-                  className="question-chip inline-flex min-h-[44px] max-w-full items-center justify-center rounded-full border border-chip-border bg-white/90 px-[18px] py-2 text-center text-[15px] font-semibold leading-snug text-ink no-underline hover:underline"
+                  className="question-chip inline-flex min-h-[44px] max-w-full items-center justify-center rounded-full px-[18px] py-2 text-center text-[15px] font-semibold leading-snug text-ink no-underline hover:underline"
                 >
                   {app.question}
                 </a>
