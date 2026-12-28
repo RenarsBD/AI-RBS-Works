@@ -4,19 +4,19 @@
   --font-display: "Space Grotesk", sans-serif;
   --font-sans: "Inter", sans-serif;
   --color-ink: #06343C;
-  --color-ink-muted: #2F5A61;
-  --color-accent: #077A7F;
-  --color-accent-deep: #08686E;
-  --color-chip-border: #7CCFC8;
-  --color-card-border: #A5DDD7;
+  --color-ink-muted: #1A454C;
+  --color-accent: #C2FAF4;
+  --color-accent-deep: #064E54;
+  --color-chip-border: rgba(255, 255, 255, 0.72);
+  --color-card-border: rgba(255, 255, 255, 0.65);
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
-    color: var(--color-ink);
-    background-color: #BFF0EC;
+    color: #FFFFFF;
+    background-color: #015B69;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -41,39 +41,48 @@
 
   a:focus-visible,
   button:focus-visible {
-    outline: 2px solid #077A7F;
+    outline: 2px solid #FFFFFF;
     outline-offset: 3px;
   }
 }
 
 .page-gradient {
-  background: linear-gradient(180deg, #BFF0EC 0%, #E3F8F4 45%, #F6F3E6 100%);
+  background: linear-gradient(150deg, #015B69 0%, #037F8A 28%, #0EA8AD 60%, #29C1BD 86%, #53D8CC 100%);
 }
 
 .hero-glow {
-  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.85), transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(1, 78, 86, 0.36) 0%, rgba(1, 78, 86, 0.14) 48%, transparent 74%);
+}
+
+.water-text-shadow {
+  text-shadow: 0 2px 14px rgba(1, 56, 63, 0.42);
 }
 
 .app-card {
-  background: rgba(255, 255, 255, 0.86);
-  border: 1px solid #A5DDD7;
-  box-shadow: 0 12px 32px rgba(13, 110, 116, 0.12);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 12px 32px rgba(1, 66, 74, 0.22);
   transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
     border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .app-card:hover {
   transform: translateY(-2px);
-  border-color: #7CCFC8;
-  box-shadow: 0 16px 38px rgba(13, 110, 116, 0.16);
+  background: rgba(255, 255, 255, 0.85);
+  border-color: #FFFFFF;
+  box-shadow: 0 16px 38px rgba(1, 66, 74, 0.26);
 }
 
 .app-card:target {
-  border-color: #077A7F;
-  box-shadow: 0 0 0 3px rgba(7, 122, 127, 0.2), 0 16px 38px rgba(13, 110, 116, 0.18);
+  background: rgba(255, 255, 255, 0.88);
+  border-color: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(194, 250, 244, 0.55), 0 16px 38px rgba(1, 66, 74, 0.28);
+}
+
+.app-card a:focus-visible {
+  outline-color: #06343C;
 }
 
 .question-chip {
@@ -84,8 +93,8 @@
 }
 
 .question-chip:hover {
-  background-color: #F4FCFB;
-  border-color: #077A7F;
-  box-shadow: 0 6px 16px rgba(13, 110, 116, 0.12);
+  background-color: #FFFFFF;
+  border-color: #FFFFFF;
+  box-shadow: 0 8px 20px rgba(1, 66, 74, 0.2);
   transform: translateY(-1px);
 }

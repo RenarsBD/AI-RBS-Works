@@ -62,10 +62,10 @@ export default function App() {
       />
 
       <div className="relative z-10 mx-auto flex max-w-[1120px] flex-col gap-10">
-        <header className="flex flex-wrap items-center justify-between gap-x-7 gap-y-3">
+        <header className="water-text-shadow flex flex-wrap items-center justify-between gap-x-7 gap-y-3">
           <a
             href="#"
-            className="shrink-0 whitespace-nowrap py-2 font-display text-[20px] font-bold leading-none text-ink no-underline hover:underline"
+            className="shrink-0 whitespace-nowrap py-2 font-display text-[20px] font-bold leading-none text-white no-underline hover:underline"
           >
             <span className="text-accent" aria-hidden="true">
               ◆
@@ -81,7 +81,7 @@ export default function App() {
               <a
                 key={label}
                 href="#"
-                className="shrink-0 whitespace-nowrap py-2 text-[16px] font-normal text-ink no-underline hover:underline"
+                className="shrink-0 whitespace-nowrap py-2 text-[16px] font-normal text-white no-underline hover:underline"
               >
                 {label}
               </a>
@@ -99,18 +99,18 @@ export default function App() {
               className="hero-glow pointer-events-none absolute left-1/2 top-1/2 z-0 h-[135%] w-[min(980px,130%)] -translate-x-1/2 -translate-y-1/2"
             />
 
-            <p className="relative z-10 text-[16px] font-semibold text-accent-deep">
+            <p className="water-text-shadow relative z-10 text-[16px] font-semibold text-accent">
               Become an AI Transformation Leader
             </p>
 
             <h1
               id="hero-heading"
-              className="relative z-10 max-w-[820px] font-display text-[clamp(36px,6vw,58px)] font-bold leading-[1.1] tracking-[-0.02em] text-ink [text-wrap:balance]"
+              className="water-text-shadow relative z-10 max-w-[820px] font-display text-[clamp(36px,6vw,58px)] font-bold leading-[1.1] tracking-[-0.02em] text-white [text-wrap:balance]"
             >
               What AI decision are <span className="text-accent">you facing?</span>
             </h1>
 
-            <p className="relative z-10 max-w-[640px] text-[19px] font-normal leading-[1.45] text-ink-muted">
+            <p className="water-text-shadow relative z-10 max-w-[640px] text-[19px] font-normal leading-[1.45] text-white/95">
               Pick a question and jump to the app that helps you decide.
             </p>
 
@@ -119,7 +119,7 @@ export default function App() {
                 <a
                   key={app.id}
                   href={`#${app.id}`}
-                  className="question-chip inline-flex min-h-[44px] max-w-full items-center justify-center rounded-full border border-chip-border bg-white px-[18px] py-2 text-center text-[15px] font-semibold leading-snug text-ink no-underline hover:underline"
+                  className="question-chip inline-flex min-h-[44px] max-w-full items-center justify-center rounded-full border border-chip-border bg-white/90 px-[18px] py-2 text-center text-[15px] font-semibold leading-snug text-ink no-underline hover:underline"
                 >
                   {app.question}
                 </a>
