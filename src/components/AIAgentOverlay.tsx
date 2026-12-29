@@ -864,7 +864,7 @@ export function AIAgentOverlay() {
     let target = pickSafeWaypoint(width, height, pos);
     let vel = { x: 0, y: 0 };
     let timeUntilExplode = rand(60, 120);
-    let nextShrugIn = rand(7, 13);
+    let nextShrugIn = rand(15, 25);
     let shrugTiltDir: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
     let scale = 0;
     let antennaLag = 0;
@@ -904,7 +904,7 @@ export function AIAgentOverlay() {
       target = pickSafeWaypoint(width, height, pos);
       vel = { x: 0, y: 0 };
       timeUntilExplode = rand(60, 120);
-      nextShrugIn = rand(7, 13);
+      nextShrugIn = rand(15, 25);
       shrugTiltDir = Math.random() < 0.5 ? -1 : 1;
       scale = 0;
       antennaLag = 0;
@@ -1310,7 +1310,7 @@ export function AIAgentOverlay() {
           phaseTime = 0;
           phaseDuration = rand(2.6, 3.8);
           shrugTiltDir = Math.random() < 0.5 ? -1 : 1;
-          nextShrugIn = rand(7, 13);
+          nextShrugIn = rand(15, 25);
           vel.x *= 0.2;
           vel.y *= 0.2;
         } else {
