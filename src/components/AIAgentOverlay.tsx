@@ -893,8 +893,14 @@ export function AIAgentOverlay() {
       isExplosionLeader: false,
     });
 
+    const initialFirstDelay = rand(0.15, 0.8);
+    const initialSecondDelay = initialFirstDelay + rand(10, 20);
+    let nextLeaderDelay = 0;
+    let nextSecondDelay = 0;
+    let respawnPairAssigned = false;
+
     const agents: Agent[] = Array.from({ length: AGENT_COUNT }, (_, i) =>
-      createWaitingAgent(i, i === 0 ? rand(0.15, 0.8) : rand(2.5, 6.0)),
+      createWaitingAgent(i, i === 0 ? initialFirstDelay : initialSecondDelay),
     );
 
     const spawnAgent = (agent: Agent) => {
@@ -1135,6 +1141,7 @@ export function AIAgentOverlay() {
             b.explosionCenter = { x: midX, y: midY };
             a.isExplosionLeader = true;
             b.isExplosionLeader = false;
+            respawnPairAssigned = false;
 
             // Instant impact spark pop between the two bumped robots
             spawnMiniBurst(midX, midY, 12, 55, 130);
@@ -1519,8 +1526,13 @@ export function AIAgentOverlay() {
           if (agent.phaseTime >= agent.phaseDuration && sparks.length === 0 && shards.length === 0) {
             agent.phase = 'pause';
             agent.phaseTime = 0;
-            // Respawn at independent staggered random times so they reappear separately
-            agent.phaseDuration = agent.isExplosionLeader ? rand(1.0, 2.8) : rand(3.2, 7.2);
+            // Respawn 10 to 20 seconds apart at random intervals
+            if (!respawnPairAssigned) {
+              respawnPairAssigned = true;
+              nextLeaderDelay = rand(1.5, 4.5);
+              nextSecondDelay = nextLeaderDelay + rand(10, 20);
+            }
+            agent.phaseDuration = agent.isExplosionLeader ? nextLeaderDelay : nextSecondDelay;
           }
         }
 
