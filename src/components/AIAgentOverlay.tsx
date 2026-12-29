@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-type AgentPhase = 'spawn' | 'run' | 'shake' | 'explode' | 'pause';
+type AgentPhase = 'spawn' | 'run' | 'shrug' | 'shake' | 'explode' | 'pause';
 
 interface Point {
   x: number;
@@ -193,179 +193,26 @@ const ROBOT_VARIANTS: RobotVariant[] = [
 const BASE_SCALE = 0.5;
 const SPARK_COLORS = ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#E6FFFD', '#C2FAF4', '#FFF5D6'];
 
-interface Rect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
-// Half-size robot visual bounds (BASE_SCALE = 0.5) plus breathing room around cards/chips
-const ROBOT_PAD_X = 24;
-const ROBOT_PAD_TOP = 38;
-const ROBOT_PAD_BOT = 48;
-
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
-function getObstacles(width: number, height: number): Rect[] {
-  const els = document.querySelectorAll('.app-card, .question-chip');
-  const rects: Rect[] = [];
-  for (let i = 0; i < els.length; i++) {
-    const r = els[i].getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) continue;
-    if (r.bottom < -40 || r.top > height + 40 || r.right < -40 || r.left > width + 40) continue;
-    rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
-  }
-  return rects;
-}
+function pickSafeWaypoint(width: number, height: number, avoid?: Point): Point {
+  const padX = clamp(width * 0.08, 60, 120);
+  const padTop = clamp(height * 0.12, 84, 130);
+  const padBottom = clamp(height * 0.12, 80, 120);
 
-function rectOverlapArea(a: Rect, b: Rect): number {
-  const ow = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-  if (ow <= 0) return 0;
-  const oh = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-  if (oh <= 0) return 0;
-  return ow * oh;
-}
+  const minX = padX;
+  const maxX = Math.max(minX + 40, width - padX);
+  const minY = padTop;
+  const maxY = Math.max(minY + 40, height - padBottom);
 
-function boxOverlapScore(box: Rect, obstacles: Rect[]): number {
-  let total = 0;
-  for (let i = 0; i < obstacles.length; i++) {
-    total += rectOverlapArea(box, obstacles[i]);
-  }
-  return total;
-}
-
-function robotBoxAt(x: number, y: number, extra = 0): Rect {
-  return {
-    left: x - ROBOT_PAD_X - extra,
-    top: y - ROBOT_PAD_TOP - extra,
-    right: x + ROBOT_PAD_X + extra,
-    bottom: y + ROBOT_PAD_BOT + extra,
-  };
-}
-
-function segmentOverlapScore(a: Point, b: Point, obstacles: Rect[]): number {
-  if (obstacles.length === 0) return 0;
-  const dist = Math.hypot(b.x - a.x, b.y - a.y);
-  const steps = Math.max(2, Math.ceil(dist / 36));
-  let score = 0;
-  for (let s = 1; s <= steps; s++) {
-    const t = s / steps;
-    const px = a.x + (b.x - a.x) * t;
-    const py = a.y + (b.y - a.y) * t;
-    score += boxOverlapScore(robotBoxAt(px, py, 2), obstacles);
-  }
-  return score;
-}
-
-function sampleOpenCandidate(
-  width: number,
-  height: number,
-  obstacles: Rect[],
-  minX: number,
-  maxX: number,
-  minY: number,
-  maxY: number,
-  attempt: number,
-): Point {
-  // Bias some samples toward left/right viewport gutters & bottom/top open bands
-  if (obstacles.length > 0 && attempt % 3 === 1) {
-    const band = attempt % 4;
-    if (band === 0) return { x: rand(minX, Math.min(maxX, minX + width * 0.14)), y: rand(minY, maxY) };
-    if (band === 1) return { x: rand(Math.max(minX, maxX - width * 0.14), maxX), y: rand(minY, maxY) };
-    if (band === 2) return { x: rand(minX, maxX), y: rand(minY, Math.min(maxY, minY + height * 0.18)) };
-    return { x: rand(minX, maxX), y: rand(Math.max(minY, maxY - height * 0.25), maxY) };
+  for (let i = 0; i < 8; i++) {
+    const candidate = { x: rand(minX, maxX), y: rand(minY, maxY) };
+    if (!avoid) return candidate;
+    const dist = Math.hypot(candidate.x - avoid.x, candidate.y - avoid.y);
+    if (dist >= Math.min(width, height) * 0.24) return candidate;
   }
   return { x: rand(minX, maxX), y: rand(minY, maxY) };
-}
-
-function pickSafeWaypoint(
-  width: number,
-  height: number,
-  obstacles: Rect[],
-  avoid?: Point,
-): Point {
-  const padX = clamp(width * 0.05, 36, 90);
-  const padTop = clamp(height * 0.09, 64, 110);
-  const padBottom = clamp(height * 0.1, 68, 108);
-
-  const minX = padX;
-  const maxX = Math.max(minX + 40, width - padX);
-  const minY = padTop;
-  const maxY = Math.max(minY + 40, height - padBottom);
-  const minDist = Math.min(width, height) * 0.22;
-
-  let best: Point = { x: rand(minX, maxX), y: rand(minY, maxY) };
-  let bestScore = Infinity;
-
-  for (let i = 0; i < 36; i++) {
-    const candidate = sampleOpenCandidate(width, height, obstacles, minX, maxX, minY, maxY, i);
-    const pointOverlap = boxOverlapScore(robotBoxAt(candidate.x, candidate.y, 4), obstacles);
-    const pathOverlap = avoid ? segmentOverlapScore(avoid, candidate, obstacles) : 0;
-    const dist = avoid ? Math.hypot(candidate.x - avoid.x, candidate.y - avoid.y) : minDist;
-    const distPenalty = dist < minDist ? (minDist - dist) * 18 : 0;
-    const score = pointOverlap * 4 + pathOverlap * 0.35 + distPenalty;
-
-    if (score === 0) return candidate;
-    if (score < bestScore) {
-      bestScore = score;
-      best = candidate;
-    }
-  }
-  return best;
-}
-
-function pickSafeSpawn(
-  width: number,
-  height: number,
-  obstacles: Rect[],
-): { x: number; y: number; hingeSide: -1 | 1 } {
-  const padX = clamp(width * 0.05, 36, 90);
-  const padTop = clamp(height * 0.1, 70, 115);
-  const padBottom = clamp(height * 0.11, 74, 112);
-
-  const minX = padX;
-  const maxX = Math.max(minX + 40, width - padX);
-  const minY = padTop;
-  const maxY = Math.max(minY + 40, height - padBottom);
-
-  let best = {
-    x: rand(minX, maxX),
-    y: rand(minY, maxY),
-    hingeSide: (Math.random() < 0.5 ? -1 : 1) as -1 | 1,
-  };
-  let bestScore = Infinity;
-
-  for (let i = 0; i < 48; i++) {
-    const pt = sampleOpenCandidate(width, height, obstacles, minX, maxX, minY, maxY, i);
-    const allowHingeLeft = pt.x + 106 < width - 16; // facing right (+1)
-    const allowHingeRight = pt.x - 106 > 16; // facing left (-1)
-    const hinges: Array<-1 | 1> = [];
-    if (allowHingeLeft) hinges.push(-1);
-    if (allowHingeRight) hinges.push(1);
-    if (hinges.length === 0) hinges.push(pt.x < width * 0.5 ? -1 : 1);
-
-    // Shuffle order if both sides fit on screen
-    if (hinges.length === 2 && Math.random() < 0.5) hinges.reverse();
-
-    for (const hingeSide of hinges) {
-      const facing = -hingeSide;
-      const corridor: Rect = {
-        left: Math.min(pt.x - 28, pt.x + facing * 98),
-        right: Math.max(pt.x + 28, pt.x + facing * 98),
-        top: pt.y - 40,
-        bottom: pt.y + 50,
-      };
-      const score = boxOverlapScore(corridor, obstacles);
-      if (score === 0) return { x: pt.x, y: pt.y, hingeSide };
-      if (score < bestScore) {
-        bestScore = score;
-        best = { x: pt.x, y: pt.y, hingeSide };
-      }
-    }
-  }
-  return best;
 }
 
 function drawSketchLine(
@@ -423,6 +270,7 @@ function drawRobot(
   brushAmt = 0,
   brushTime = 0,
   proneAmt = 0,
+  shrugAmt = 0,
 ) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -430,12 +278,14 @@ function drawRobot(
   ctx.fillStyle = '#FFFFFF';
   ctx.lineWidth = 3.2;
 
+  const shrugLift = shrugAmt * 8.5;
   const neckTopY = Math.max(variant.bottomLeft.y, variant.bottomRight.y);
-  const torsoTopY = neckTopY + 7;
-  const torsoBotY = torsoTopY + 34;
+  const baseTorsoTopY = neckTopY + 7;
+  const torsoTopY = baseTorsoTopY - shrugLift * 0.55;
+  const torsoBotY = baseTorsoTopY + 34;
   const torsoHalfW = 19;
   const hipY = torsoBotY;
-  const shoulderY = torsoTopY + 6;
+  const shoulderY = torsoTopY + 6 - shrugLift * 0.35;
 
   // Walking swing driven by actual travel phase
   const stride = Math.sin(walkPhase) * walkAmt;
@@ -555,13 +405,29 @@ function drawRobot(
       handY = handY + (targetHandY - handY) * proneAmt;
     }
 
+    // Classic cartoon shrug override: elbows out, forearms angled up with palms flared beside the head
+    if (shrugAmt > 0.02) {
+      const targetElbowX = side * (torsoHalfW + 14);
+      const targetElbowY = sy + 9;
+      const targetHandX = side * (torsoHalfW + 25);
+      const targetHandY = sy - 9;
+      elbowX = elbowX + (targetElbowX - elbowX) * shrugAmt;
+      elbowY = elbowY + (targetElbowY - elbowY) * shrugAmt;
+      handX = handX + (targetHandX - handX) * shrugAmt;
+      handY = handY + (targetHandY - handY) * shrugAmt;
+    }
+
     // Upper arm + forearm
     drawSketchLine(ctx, sx, sy, elbowX, elbowY, boil, seed);
     drawSketchLine(ctx, elbowX, elbowY, handX, handY, boil, seed + 0.8);
 
-    // Small hand (tiny sketchy circle / C-claw matching hand-drawn vibe)
+    // Small hand (tiny sketchy circle / C-claw matching hand-drawn vibe; open palm flare when shrugging)
     ctx.beginPath();
-    ctx.arc(handX, handY + (shakeIntensity > 0.2 ? -1 : 1), 3.6, 0, Math.PI * 2);
+    if (shrugAmt > 0.35) {
+      ctx.arc(handX + side * 1.5, handY - 1, 3.8, Math.PI * 0.15, Math.PI * 1.15);
+    } else {
+      ctx.arc(handX, handY + (shakeIntensity > 0.2 ? -1 : 1), 3.6, 0, Math.PI * 2);
+    }
     ctx.stroke();
   };
 
@@ -705,7 +571,7 @@ function drawRobot(
     drawScribbleBall(ctx, variant.rightEye.x, variant.rightEye.y, variant.eyeR * eyeScale, boil + 2);
   }
 
-  // Mouth (calm slight curve while walking; surprised 'o' when tripping; frantic squiggle when shaking)
+  // Mouth (calm slight curve while walking; quizzical line when shrugging; surprised 'o' when tripping; frantic squiggle when shaking)
   if (shakeIntensity > 0.15) {
     const segs = 6;
     ctx.beginPath();
@@ -724,6 +590,16 @@ function drawRobot(
     ctx.beginPath();
     ctx.ellipse(0, (variant.mouthL.y + variant.mouthR.y) * 0.5, 5.2, 4.2, 0, 0, Math.PI * 2);
     ctx.stroke();
+  } else if (shrugAmt > 0.3) {
+    drawSketchLine(
+      ctx,
+      variant.mouthL.x + 2,
+      variant.mouthL.y + 1.5,
+      variant.mouthR.x - 2,
+      variant.mouthR.y - 2.0,
+      boil,
+      74.3,
+    );
   } else {
     ctx.beginPath();
     ctx.moveTo(variant.mouthL.x, variant.mouthL.y);
@@ -964,16 +840,8 @@ export function AIAgentOverlay() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
-    let obstacles: Rect[] = getObstacles(width, height);
-    let obstacleRefreshTimer = 0;
-    const refreshObstacles = () => {
-      obstacles = getObstacles(width, height);
-    };
-
     resize();
-    refreshObstacles();
     window.addEventListener('resize', resize);
-    window.addEventListener('scroll', refreshObstacles, { passive: true });
 
     let rafId: number | null = null;
     let lastTime = performance.now();
@@ -985,16 +853,25 @@ export function AIAgentOverlay() {
     let phaseDuration = ROBOT_EMERGE_END;
     let variantIndex = Math.floor(Math.random() * ROBOT_VARIANTS.length);
 
-    const initialSpawn = pickSafeSpawn(width, height, obstacles);
-    let pos: Point = { x: initialSpawn.x, y: initialSpawn.y };
-    let target = pickSafeWaypoint(width, height, obstacles, pos);
+    const pickDoorHinge = (spawnX: number): -1 | 1 => {
+      // Keep open space on the opposite side of the hinges where the robot sprints & falls
+      if (spawnX < width * 0.28) return -1;
+      if (spawnX > width * 0.72) return 1;
+      return Math.random() < 0.5 ? -1 : 1;
+    };
+
+    let pos = pickSafeWaypoint(width, height);
+    let target = pickSafeWaypoint(width, height, pos);
     let vel = { x: 0, y: 0 };
-    let waypointsLeft = 3;
+    let timeUntilExplode = rand(60, 120);
+    let nextShrugIn = rand(7, 13);
+    let shrugTiltDir: -1 | 1 = Math.random() < 0.5 ? -1 : 1;
     let scale = 0;
     let antennaLag = 0;
     let walkPhase = 0;
     let walkAmt = 0;
-    let facing = -initialSpawn.hingeSide;
+    const initialHinge = pickDoorHinge(pos.x);
+    let facing = -initialHinge;
     let trailTimer = 0;
     let shakeSparkTimer = 0;
     let tripSnagSparked = false;
@@ -1012,29 +889,30 @@ export function AIAgentOverlay() {
         age: 0,
         lifetime: DOOR_LIFETIME,
         sparkleSpawned: false,
-        hingeSide: initialSpawn.hingeSide,
+        hingeSide: initialHinge,
       },
     ];
 
     const spawnNewAgent = () => {
-      refreshObstacles();
       phase = 'spawn';
       phaseTime = 0;
       phaseDuration = ROBOT_EMERGE_END;
       // Rotate/pick randomly without repeating the same variant every time
       const nextIdx = Math.floor(Math.random() * ROBOT_VARIANTS.length);
       variantIndex = nextIdx === variantIndex ? (nextIdx + 1) % ROBOT_VARIANTS.length : nextIdx;
-      const nextSpawn = pickSafeSpawn(width, height, obstacles);
-      pos = { x: nextSpawn.x, y: nextSpawn.y };
-      target = pickSafeWaypoint(width, height, obstacles, pos);
+      pos = pickSafeWaypoint(width, height);
+      target = pickSafeWaypoint(width, height, pos);
       vel = { x: 0, y: 0 };
-      waypointsLeft = Math.floor(rand(3, 5.5));
+      timeUntilExplode = rand(60, 120);
+      nextShrugIn = rand(7, 13);
+      shrugTiltDir = Math.random() < 0.5 ? -1 : 1;
       scale = 0;
       antennaLag = 0;
       walkPhase = 0;
       walkAmt = 0;
+      const hingeSide = pickDoorHinge(pos.x);
       // Always walk out and fall on the opposite side of the door hinges
-      facing = -nextSpawn.hingeSide;
+      facing = -hingeSide;
       tripSnagSparked = false;
       tripImpactSparked = false;
       doors.push({
@@ -1043,7 +921,7 @@ export function AIAgentOverlay() {
         age: 0,
         lifetime: DOOR_LIFETIME,
         sparkleSpawned: false,
-        hingeSide: nextSpawn.hingeSide,
+        hingeSide,
       });
     };
 
@@ -1204,6 +1082,7 @@ export function AIAgentOverlay() {
       let brushAmt = 0;
       let brushTime = 0;
       let proneAmt = 0;
+      let shrugAmt = 0;
 
       if (phase === 'spawn') {
         const door = doors[doors.length - 1] ?? null;
@@ -1415,91 +1294,41 @@ export function AIAgentOverlay() {
           phaseTime = 0;
         }
       } else if (phase === 'run') {
-        obstacleRefreshTimer += dt;
-        if (obstacleRefreshTimer > 0.18) {
-          obstacleRefreshTimer = 0;
-          refreshObstacles();
-        }
+        timeUntilExplode -= dt;
+        nextShrugIn -= dt;
         drawAgent = true;
         scale = 1;
-        const dx = target.x - pos.x;
-        const dy = target.y - pos.y;
-        const dist = Math.hypot(dx, dy);
 
-        const moveSpeed = 128;
-        if (dist < 22) {
-          waypointsLeft -= 1;
-          if (waypointsLeft <= 0) {
-            phase = 'shake';
-            phaseTime = 0;
-            phaseDuration = rand(1.15, 1.45);
-            vel.x *= 0.25;
-            vel.y *= 0.25;
-          } else {
-            target = pickSafeWaypoint(width, height, obstacles, pos);
-          }
+        if (timeUntilExplode <= 0) {
+          phase = 'shake';
+          phaseTime = 0;
+          phaseDuration = rand(1.15, 1.45);
+          vel.x *= 0.25;
+          vel.y *= 0.25;
+        } else if (nextShrugIn <= 0 && timeUntilExplode > 5) {
+          phase = 'shrug';
+          phaseTime = 0;
+          phaseDuration = rand(2.6, 3.8);
+          shrugTiltDir = Math.random() < 0.5 ? -1 : 1;
+          nextShrugIn = rand(7, 13);
+          vel.x *= 0.2;
+          vel.y *= 0.2;
         } else {
-          let desiredVx = (dx / dist) * moveSpeed;
-          let desiredVy = (dy / dist) * moveSpeed;
+          const dx = target.x - pos.x;
+          const dy = target.y - pos.y;
+          const dist = Math.hypot(dx, dy);
 
-          // Smoothly steer away from .app-card and .question-chip rects
-          let avoidX = 0;
-          let avoidY = 0;
-          const avoidMargin = 22;
-          for (let i = 0; i < obstacles.length; i++) {
-            const o = obstacles[i];
-            const left = o.left - ROBOT_PAD_X;
-            const right = o.right + ROBOT_PAD_X;
-            const top = o.top - ROBOT_PAD_BOT;
-            const bottom = o.bottom + ROBOT_PAD_TOP;
-
-            const inside =
-              pos.x > left && pos.x < right && pos.y > top && pos.y < bottom;
-            if (inside) {
-              // Push out toward the nearest open edge of the card/chip
-              const dl = pos.x - left;
-              const dr = right - pos.x;
-              const dtEdge = pos.y - top;
-              const db = bottom - pos.y;
-              const m = Math.min(dl, dr, dtEdge, db);
-              if (m === dl) avoidX -= 220;
-              else if (m === dr) avoidX += 220;
-              else if (m === dtEdge) avoidY -= 220;
-              else avoidY += 220;
-            } else {
-              const cx = clamp(pos.x, left, right);
-              const cy = clamp(pos.y, top, bottom);
-              const ox = pos.x - cx;
-              const oy = pos.y - cy;
-              const od = Math.hypot(ox, oy);
-              if (od > 0.001 && od < avoidMargin) {
-                const strength = (1 - od / avoidMargin) * 210;
-                avoidX += (ox / od) * strength;
-                avoidY += (oy / od) * strength;
-              }
-            }
-          }
-
-          desiredVx += avoidX;
-          desiredVy += avoidY;
-          const desiredMag = Math.hypot(desiredVx, desiredVy);
-          if (desiredMag > moveSpeed * 1.15) {
-            desiredVx = (desiredVx / desiredMag) * (moveSpeed * 1.15);
-            desiredVy = (desiredVy / desiredMag) * (moveSpeed * 1.15);
-          }
-
-          const steer = 1 - Math.exp(-dt * 5.0);
-          vel.x += (desiredVx - vel.x) * steer;
-          vel.y += (desiredVy - vel.y) * steer;
-          pos.x = clamp(pos.x + vel.x * dt, 28, Math.max(40, width - 28));
-          pos.y = clamp(pos.y + vel.y * dt, 44, Math.max(60, height - 52));
-
-          // If target itself drifted inside a card (e.g. after scroll), pick a fresh clear waypoint
-          if (
-            obstacleRefreshTimer === 0 &&
-            boxOverlapScore(robotBoxAt(target.x, target.y, 0), obstacles) > 0
-          ) {
-            target = pickSafeWaypoint(width, height, obstacles, pos);
+          const moveSpeed = 128;
+          if (dist < 18) {
+            target = pickSafeWaypoint(width, height, pos);
+          } else {
+            const desiredVx = (dx / dist) * moveSpeed;
+            const desiredVy = (dy / dist) * moveSpeed;
+            const steer = 1 - Math.exp(-dt * 4.5);
+            vel.x += (desiredVx - vel.x) * steer;
+            vel.y += (desiredVy - vel.y) * steer;
+            pos.x += vel.x * dt;
+            pos.y += vel.y * dt;
           }
         }
 
@@ -1528,6 +1357,40 @@ export function AIAgentOverlay() {
             maxLife: rand(0.32, 0.5),
             r: rand(1.0, 1.8),
           });
+        }
+      } else if (phase === 'shrug') {
+        timeUntilExplode -= dt;
+        drawAgent = true;
+        scale = 1;
+        vel.x *= Math.exp(-dt * 10);
+        vel.y *= Math.exp(-dt * 10);
+        walkAmt *= Math.exp(-dt * 10);
+
+        const u = clamp(phaseTime / phaseDuration, 0, 1);
+        // Pause -> raise shoulders in a shrug -> hold with slight head tilt -> lower -> brief beat -> resume walking
+        let rawShrug = 0;
+        if (u >= 0.16 && u < 0.34) {
+          const p = (u - 0.16) / 0.18;
+          rawShrug = 1 - Math.pow(1 - p, 2);
+        } else if (u >= 0.34 && u < 0.66) {
+          rawShrug = 1 + Math.sin(((u - 0.34) / 0.32) * Math.PI) * 0.06;
+        } else if (u >= 0.66 && u < 0.82) {
+          const p = (u - 0.66) / 0.16;
+          rawShrug = 1 - (p * p * (3 - 2 * p));
+        }
+        shrugAmt = clamp(rawShrug, 0, 1.06);
+        rotation = shrugTiltDir * 0.085 * clamp(shrugAmt, 0, 1);
+        renderY = pos.y - clamp(shrugAmt, 0, 1) * 1.4;
+        antennaLag += (shrugTiltDir * 4 * clamp(shrugAmt, 0, 1) - antennaLag) * (1 - Math.exp(-dt * 10));
+
+        if (timeUntilExplode <= 0) {
+          phase = 'shake';
+          phaseTime = 0;
+          phaseDuration = rand(1.15, 1.45);
+        } else if (phaseTime >= phaseDuration) {
+          phase = 'run';
+          phaseTime = 0;
+          target = pickSafeWaypoint(width, height, pos);
         }
       } else if (phase === 'shake') {
         drawAgent = true;
@@ -1716,6 +1579,7 @@ export function AIAgentOverlay() {
           brushAmt,
           brushTime,
           proneAmt,
+          shrugAmt,
         );
         ctx.restore();
       }
@@ -1824,7 +1688,6 @@ export function AIAgentOverlay() {
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
-      window.removeEventListener('scroll', refreshObstacles);
     };
   }, []);
 
