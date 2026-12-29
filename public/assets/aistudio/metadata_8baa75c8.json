@@ -1,0 +1,6 @@
+{
+  "name": "Delegation Ladder",
+  "description": "An interactive AI decision-making framework that maps consequence and reversibility to four rungs of authority: Assist, Recommend, Execute, and Never-delegate.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

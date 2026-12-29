@@ -6,9 +6,10 @@
 import { useEffect, useState } from 'react';
 import { BuildVsBuyAdvisor } from './advisor/BuildVsBuyAdvisor';
 import { AIAgentOverlay } from './components/AIAgentOverlay';
+import { DelegationLadder } from './delegation/DelegationLadder';
 import { HubSpokeBalance } from './hubspoke/HubSpokeBalance';
 
-type AppView = 'home' | 'build-vs-buy' | 'hub-and-spoke';
+type AppView = 'home' | 'build-vs-buy' | 'hub-and-spoke' | 'delegation-ladder';
 
 interface DecisionApp {
   id: string;
@@ -66,6 +67,14 @@ const DECISION_APPS: DecisionApp[] = [
     route: '#hub-and-spoke',
     view: 'hub-and-spoke',
   },
+  {
+    id: 'app7',
+    question: 'How much authority should AI get?',
+    name: 'Delegation Ladder',
+    description: 'Map consequence and reversibility to four rungs of AI authority.',
+    route: '#delegation-ladder',
+    view: 'delegation-ladder',
+  },
 ];
 
 const NAV_LINKS = ['Apps', 'Frameworks', 'About the course'];
@@ -78,9 +87,17 @@ const isAdvisorHash = (hash: string) =>
 
 const isHubSpokeHash = (hash: string) => hash === '#hub-and-spoke';
 
+const isDelegationHash = (hash: string) =>
+  hash === '#delegation-ladder' ||
+  hash === '#sandbox' ||
+  hash === '#ladder' ||
+  hash === '#examples' ||
+  hash === '#decision-rights';
+
 const resolveViewFromHash = (hash: string): AppView => {
   if (isAdvisorHash(hash)) return 'build-vs-buy';
   if (isHubSpokeHash(hash)) return 'hub-and-spoke';
+  if (isDelegationHash(hash)) return 'delegation-ladder';
   return 'home';
 };
 
@@ -116,6 +133,8 @@ export default function App() {
         <BuildVsBuyAdvisor onBack={backToHome} />
       ) : activeView === 'hub-and-spoke' ? (
         <HubSpokeBalance onBack={backToHome} />
+      ) : activeView === 'delegation-ladder' ? (
+        <DelegationLadder onBack={backToHome} />
       ) : (
         <div className="page-gradient relative isolate min-h-[1100px] overflow-x-clip px-6 py-8">
           <img
