@@ -59,11 +59,11 @@ export function HubSpokeBalance({ onBack }: HubSpokeBalanceProps) {
         src="/water-web.svg"
         alt=""
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 h-full w-full select-none object-cover object-top"
+        className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none object-cover object-top"
       />
 
       <div className="relative z-10 flex min-h-screen flex-col">
-        <header className="water-text-shadow sticky top-0 z-30 border-b border-white/20 bg-[#015B69]/55 backdrop-blur-md">
+        <header className="water-text-shadow sticky top-0 z-30 border-b border-white/20 backdrop-blur-md">
           <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-3 px-6 py-3.5 sm:px-8">
             <div className="flex min-w-0 items-center gap-3.5">
               <button
@@ -154,7 +154,7 @@ export function HubSpokeBalance({ onBack }: HubSpokeBalanceProps) {
           </section>
         </main>
 
-        <footer className="water-text-shadow border-t border-white/20 bg-[#014C56]/25">
+        <footer className="water-text-shadow border-t border-white/20">
           <div className="mx-auto max-w-[1040px] px-6 py-5 text-[14px] leading-[1.6] text-white/90 sm:px-8">
             <p className="max-w-[78ch]">
               The one move you just practiced has a name:{' '}

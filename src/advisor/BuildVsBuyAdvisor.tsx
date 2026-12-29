@@ -304,7 +304,7 @@ export function BuildVsBuyAdvisor({ onBack }: BuildVsBuyAdvisorProps) {
         src="/water-web.svg"
         alt=""
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 h-full w-full select-none object-cover object-top"
+        className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none object-cover object-top"
       />
 
       <div className="relative z-10 flex min-h-screen flex-col">
@@ -404,7 +404,7 @@ export function BuildVsBuyAdvisor({ onBack }: BuildVsBuyAdvisorProps) {
           />
         </main>
 
-        <footer className="water-text-shadow border-t border-white/20 bg-[#014C56]/25">
+        <footer className="water-text-shadow border-t border-white/20">
           <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-4 px-6 py-5 sm:px-8 text-[14px] text-white/90">
             <p>
               Close this tab whenever you&apos;re ready — there&apos;s nothing to submit and

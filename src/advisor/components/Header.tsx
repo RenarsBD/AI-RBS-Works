@@ -9,7 +9,7 @@ interface HeaderProps {
 
 export function Header({ onBack, onOpenSave, onOpenGuide, savedCount }: HeaderProps) {
   return (
-    <header className="water-text-shadow border-b border-white/20 bg-[#014C56]/25 backdrop-blur-sm">
+    <header className="water-text-shadow border-b border-white/20">
       <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-x-8 gap-y-3 px-6 py-4 sm:px-8">
         <div className="flex items-center gap-5 shrink-0">
           <button
