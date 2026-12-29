@@ -5,6 +5,10 @@
 
 import { useEffect, useState } from 'react';
 import { BuildVsBuyAdvisor } from './advisor/BuildVsBuyAdvisor';
+import { AIAgentOverlay } from './components/AIAgentOverlay';
+import { HubSpokeBalance } from './hubspoke/HubSpokeBalance';
+
+type AppView = 'home' | 'build-vs-buy' | 'hub-and-spoke';
 
 interface DecisionApp {
   id: string;
@@ -12,6 +16,7 @@ interface DecisionApp {
   name: string;
   description: string;
   route?: string;
+  view?: Exclude<AppView, 'home'>;
 }
 
 const DECISION_APPS: DecisionApp[] = [
@@ -27,6 +32,7 @@ const DECISION_APPS: DecisionApp[] = [
     name: 'Build vs Buy Advisor',
     description: 'Compare building, buying and partnering.',
     route: '#build-vs-buy',
+    view: 'build-vs-buy',
   },
   {
     id: 'app2',
@@ -52,6 +58,14 @@ const DECISION_APPS: DecisionApp[] = [
     name: 'Human-in-the-Loop Map',
     description: 'Decide what AI does and people approve.',
   },
+  {
+    id: 'app6',
+    question: 'Where should ownership sit?',
+    name: 'Hub & Spoke Balance',
+    description: 'Balance central guardrails with local unit autonomy.',
+    route: '#hub-and-spoke',
+    view: 'hub-and-spoke',
+  },
 ];
 
 const NAV_LINKS = ['Apps', 'Frameworks', 'About the course'];
@@ -62,28 +76,30 @@ const isAdvisorHash = (hash: string) =>
   hash === '#diagnostic' ||
   hash === '#portfolio';
 
+const isHubSpokeHash = (hash: string) => hash === '#hub-and-spoke';
+
+const resolveViewFromHash = (hash: string): AppView => {
+  if (isAdvisorHash(hash)) return 'build-vs-buy';
+  if (isHubSpokeHash(hash)) return 'hub-and-spoke';
+  return 'home';
+};
+
 export default function App() {
-  const [activeView, setActiveView] = useState<'home' | 'build-vs-buy'>(() =>
-    typeof window !== 'undefined' && isAdvisorHash(window.location.hash)
-      ? 'build-vs-buy'
-      : 'home',
+  const [activeView, setActiveView] = useState<AppView>(() =>
+    typeof window !== 'undefined' ? resolveViewFromHash(window.location.hash) : 'home',
   );
 
   useEffect(() => {
     const handleHashChange = () => {
-      if (isAdvisorHash(window.location.hash)) {
-        setActiveView('build-vs-buy');
-      } else {
-        setActiveView('home');
-      }
+      setActiveView(resolveViewFromHash(window.location.hash));
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  const openAdvisor = () => {
-    window.location.hash = 'build-vs-buy';
-    setActiveView('build-vs-buy');
+  const openApp = (view: Exclude<AppView, 'home'>, route: string) => {
+    window.location.hash = route.replace(/^#/, '');
+    setActiveView(view);
   };
 
   const backToHome = () => {
@@ -98,6 +114,10 @@ export default function App() {
     return <BuildVsBuyAdvisor onBack={backToHome} />;
   }
 
+  if (activeView === 'hub-and-spoke') {
+    return <HubSpokeBalance onBack={backToHome} />;
+  }
+
   return (
     <div className="page-gradient relative isolate min-h-[1100px] overflow-x-clip px-6 py-8">
       <img
@@ -106,6 +126,7 @@ export default function App() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none object-cover object-top"
       />
+      <AIAgentOverlay />
 
       <div className="relative z-10 mx-auto flex max-w-[1120px] flex-col gap-10">
         <header className="water-text-shadow flex flex-wrap items-center justify-between gap-x-7 gap-y-3">
@@ -185,12 +206,12 @@ export default function App() {
                     {app.question}
                   </p>
                   <h2 className="font-display text-[23px] font-bold leading-[1.2] tracking-[-0.01em] text-ink">
-                    {app.route ? (
+                    {app.route && app.view ? (
                       <a
                         href={app.route}
                         onClick={(e) => {
                           e.preventDefault();
-                          openAdvisor();
+                          openApp(app.view!, app.route!);
                         }}
                         className="text-ink no-underline transition-colors hover:text-[#077A7F] hover:underline"
                       >

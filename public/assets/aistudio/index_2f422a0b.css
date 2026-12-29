@@ -1,0 +1,214 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas: #eef3f5;
+  --color-surface: #ffffff;
+  --color-hairline: #d4dfe4;
+  --color-ink: #172830;
+  --color-ink-muted: #4b606b;
+  --color-hub: #0b5b63;
+  --color-hub-deep: #07454b;
+
+  --color-bottleneck: #b95035;
+  --color-bottleneck-soft: #f9ebe7;
+  --color-stable: #1f6e50;
+  --color-stable-soft: #e9f4ef;
+  --color-spoke-warm: #f8ecd6;
+  --color-spoke-warm-stroke: #9d6e26;
+  --color-fragment: #6d7d88;
+  --color-fragment-soft: #eef2f5;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+}
+
+/* Accessible tactile lever slider */
+input[type="range"].lever-input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  background: transparent;
+  cursor: grab;
+  margin: 0;
+}
+
+input[type="range"].lever-input:active {
+  cursor: grabbing;
+}
+
+input[type="range"].lever-input:focus {
+  outline: none;
+}
+
+input[type="range"].lever-input::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+input[type="range"].lever-input::-moz-range-track {
+  height: 10px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+input[type="range"].lever-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: var(--thumb-color, #0b5b63);
+  border: 3px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(11, 35, 44, 0.28), 0 0 0 1px rgba(11, 91, 99, 0.22);
+  margin-top: -7px;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms ease;
+}
+
+input[type="range"].lever-input::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: var(--thumb-color, #0b5b63);
+  border: 3px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(11, 35, 44, 0.28), 0 0 0 1px rgba(11, 91, 99, 0.22);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms ease;
+}
+
+input[type="range"].lever-input:hover::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+input[type="range"].lever-input:hover::-moz-range-thumb {
+  transform: scale(1.1);
+}
+
+input[type="range"].lever-input:active::-webkit-slider-thumb {
+  transform: scale(1.16);
+}
+
+input[type="range"].lever-input:active::-moz-range-thumb {
+  transform: scale(1.16);
+}
+
+input[type="range"].lever-input:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(11, 91, 99, 0.22), 0 1px 4px rgba(11, 35, 44, 0.28);
+}
+
+input[type="range"].lever-input:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px rgba(11, 91, 99, 0.22), 0 1px 4px rgba(11, 35, 44, 0.28);
+}
+
+/* Secondary compact sliders */
+input[type="range"].sub-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].sub-slider:focus {
+  outline: none;
+}
+
+input[type="range"].sub-slider::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 9999px;
+  background: #dde6ea;
+}
+
+input[type="range"].sub-slider::-moz-range-track {
+  height: 5px;
+  border-radius: 9999px;
+  background: #dde6ea;
+}
+
+input[type="range"].sub-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #0b5b63;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(11, 35, 44, 0.24);
+  margin-top: -5.5px;
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].sub-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #0b5b63;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(11, 35, 44, 0.24);
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].sub-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+input[type="range"].sub-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(11, 91, 99, 0.22);
+}
+
+@keyframes bottleneck-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-bottleneck-spin {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: bottleneck-spin 18s linear infinite;
+}
+
+@keyframes gentle-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-gentle-pulse {
+  animation: gentle-pulse 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-bottleneck-spin,
+  .animate-gentle-pulse {
+    animation: none;
+  }
+
+  input[type="range"].lever-input::-webkit-slider-thumb,
+  input[type="range"].lever-input::-moz-range-thumb,
+  input[type="range"].sub-slider::-webkit-slider-thumb,
+  input[type="range"].sub-slider::-moz-range-thumb {
+    transition: none;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Hub & Spoke Balance",
+  "description": "An interactive lever and visual simulator showing how shifting ownership between a central hub and outer spokes drives bottleneck, stable extension, or fragmentation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
