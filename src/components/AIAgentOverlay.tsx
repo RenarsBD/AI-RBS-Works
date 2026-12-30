@@ -284,11 +284,11 @@ const SQUEEZE_END_OFFSET = 1.02;
 const SNAG_END_OFFSET = 1.16;
 const BALANCE_END_OFFSET = 2.02;
 const FALL_END_OFFSET = 2.22;
-const DAZED_END_OFFSET = 3.62;
-const STAND_END_OFFSET = 5.22;
-const EMERGE_END_OFFSET = 6.36;
-const CRACK_FADE_START_OFFSET = 5.40;
-const CRACK_LIFETIME_OFFSET = 8.00;
+const DAZED_END_OFFSET = 3.12;
+const STAND_END_OFFSET = 4.22;
+const EMERGE_END_OFFSET = 5.36;
+const CRACK_FADE_START_OFFSET = 4.40;
+const CRACK_LIFETIME_OFFSET = 7.00;
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
