@@ -80,17 +80,45 @@ interface CrackBranch {
   kink: number;
 }
 
+interface ConcreteChunk {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  vAngle: number;
+  gravity: number;
+  life: number;
+  maxLife: number;
+  verts: Point[];
+  fill: string;
+}
+
+interface ScatteredCrack {
+  hitLevel: number;
+  x1: number;
+  y1: number;
+  mx: number;
+  my: number;
+  x2: number;
+  y2: number;
+  width: number;
+  seed: number;
+}
+
 interface CrackPortal {
   x: number;
   y: number;
   age: number;
+  breakDuration: number;
+  fadeStart: number;
   lifetime: number;
-  splitSparked: boolean;
-  prySpark1: boolean;
-  prySpark2: boolean;
+  hitCount: number;
+  lastHitTime: number;
   exitDir: -1 | 1;
   spineOffsets: number[];
   branches: CrackBranch[];
+  scatteredCracks: ScatteredCrack[];
 }
 
 interface RobotVariant {
@@ -247,20 +275,20 @@ const AGENT_COUNT = 2;
 const COLLISION_DIST = 26;
 const SPARK_COLORS = ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#E6FFFD', '#C2FAF4', '#FFF5D6'];
 
-const CRACK_TOP_Y = -80;
-const CRACK_BOT_Y = 98;
+const CRACK_TOP_Y = -96;
+const CRACK_BOT_Y = 106;
 const CRACK_SEGMENTS = 9;
-const CRACK_SPLIT_END = 0.22;
-const CRACK_PRY_END = 0.58;
-const ROBOT_SQUEEZE_END = 1.24;
-const TRIP_SNAG_END = 1.38;
-const BALANCE_END = 2.24;
-const FALL_END = 2.44;
-const DAZED_END = 2.94;
-const STAND_END = 3.48;
-const ROBOT_EMERGE_END = 4.62;
-const CRACK_FADE_START = 3.60;
-const CRACK_LIFETIME = 6.20;
+const HIT_FRACTIONS = [0.06, 0.21, 0.37, 0.54, 0.72, 0.88] as const;
+const PRY_END_OFFSET = 0.36;
+const SQUEEZE_END_OFFSET = 1.02;
+const SNAG_END_OFFSET = 1.16;
+const BALANCE_END_OFFSET = 2.02;
+const FALL_END_OFFSET = 2.22;
+const DAZED_END_OFFSET = 2.72;
+const STAND_END_OFFSET = 3.26;
+const EMERGE_END_OFFSET = 4.40;
+const CRACK_FADE_START_OFFSET = 3.40;
+const CRACK_LIFETIME_OFFSET = 6.00;
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
@@ -730,6 +758,7 @@ function drawRobot(
 }
 
 function createCrackPortal(x: number, y: number, exitDir: -1 | 1): CrackPortal {
+  const breakDuration = rand(5.0, 7.0);
   const spineOffsets: number[] = [];
   for (let i = 0; i <= CRACK_SEGMENTS; i++) {
     if (i === 0 || i === CRACK_SEGMENTS) {
@@ -740,22 +769,58 @@ function createCrackPortal(x: number, y: number, exitDir: -1 | 1): CrackPortal {
     }
   }
   const branches: CrackBranch[] = [
-    { y: -46, side: -1, len: rand(16, 26), dy: rand(-14, -6), kink: rand(-5, 5) },
-    { y: -22, side: 1, len: rand(18, 28), dy: rand(-12, -2), kink: rand(-5, 5) },
-    { y: 18, side: -1, len: rand(14, 24), dy: rand(4, 14), kink: rand(-5, 5) },
-    { y: 52, side: 1, len: rand(15, 25), dy: rand(8, 18), kink: rand(-5, 5) },
+    { y: -56, side: -1, len: rand(18, 30), dy: rand(-16, -6), kink: rand(-5, 5) },
+    { y: -24, side: 1, len: rand(20, 32), dy: rand(-12, 0), kink: rand(-5, 5) },
+    { y: 18, side: -1, len: rand(16, 28), dy: rand(4, 14), kink: rand(-5, 5) },
+    { y: 58, side: 1, len: rand(18, 30), dy: rand(8, 20), kink: rand(-5, 5) },
   ];
+
+  // Small scattered fracture lines that accumulate hit by hit before the wall breaks open
+  const scatteredCracks: ScatteredCrack[] = [];
+  const countPerHit = [3, 4, 4, 4, 3];
+  for (let level = 1; level <= 5; level++) {
+    const spreadX = 12 + level * 9;
+    const spreadY = 18 + level * 18;
+    const n = countPerHit[level - 1];
+    for (let k = 0; k < n; k++) {
+      const cx = rand(-spreadX, spreadX);
+      const cy = rand(-spreadY, spreadY) + 4;
+      // Mostly vertical-diagonal fractures converging around the wall seam
+      const angle = rand(-Math.PI * 0.72, Math.PI * 0.72) + (Math.random() < 0.5 ? Math.PI * 0.5 : -Math.PI * 0.5);
+      const len = rand(12, 22 + level * 4.5);
+      const x1 = cx - Math.cos(angle) * len * 0.5;
+      const y1 = cy - Math.sin(angle) * len * 0.5;
+      const x2 = cx + Math.cos(angle) * len * 0.5;
+      const y2 = cy + Math.sin(angle) * len * 0.5;
+      const perpX = -Math.sin(angle) * rand(-7, 7);
+      const perpY = Math.cos(angle) * rand(-7, 7);
+      scatteredCracks.push({
+        hitLevel: level,
+        x1,
+        y1,
+        mx: cx + perpX,
+        my: cy + perpY,
+        x2,
+        y2,
+        width: rand(2.2, 3.6 + level * 0.25),
+        seed: 100 + level * 17 + k * 3.1,
+      });
+    }
+  }
+
   return {
     x,
     y,
     age: 0,
-    lifetime: CRACK_LIFETIME,
-    splitSparked: false,
-    prySpark1: false,
-    prySpark2: false,
+    breakDuration,
+    fadeStart: breakDuration + CRACK_FADE_START_OFFSET,
+    lifetime: breakDuration + CRACK_LIFETIME_OFFSET,
+    hitCount: 0,
+    lastHitTime: -10,
     exitDir,
     spineOffsets,
     branches,
+    scatteredCracks,
   };
 }
 
@@ -897,11 +962,16 @@ function drawCrackEdges(
   handGripAmt: number,
   sideOnly?: -1 | 1,
 ) {
-  if (splitFrac <= 0.02) return;
-  const { leftPts, rightPts } = getCrackGeometry(crack, splitFrac, openWidth);
+  if (crack.hitCount === 0 && splitFrac <= 0.02) return;
+
+  // Brief impact shudder every time the robot bashes the wall from behind
+  const sinceHit = crack.age - crack.lastHitTime;
+  const hitShake = sinceHit >= 0 && sinceHit < 0.22 ? (1 - sinceHit / 0.22) * 5.2 : 0;
+  const shakeX = hitShake * Math.sin(sinceHit * 92);
+  const shakeY = hitShake * Math.cos(sinceHit * 74) * 0.55;
 
   ctx.save();
-  ctx.translate(crack.x, crack.y);
+  ctx.translate(crack.x + shakeX * BASE_SCALE, crack.y + shakeY * BASE_SCALE);
   ctx.scale(BASE_SCALE, BASE_SCALE);
   ctx.globalAlpha = alpha;
   ctx.lineCap = 'round';
@@ -910,54 +980,112 @@ function drawCrackEdges(
   ctx.shadowColor = 'rgba(1, 56, 63, 0.65)';
   ctx.shadowBlur = 4;
 
-  const drawLip = (pts: Point[], seedBase: number) => {
-    ctx.lineWidth = 5.2;
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) {
-      ctx.lineTo(
-        pts[i].x + Math.sin(seedBase + i * 2.1 + boil) * 0.7,
-        pts[i].y + Math.cos(seedBase + i * 1.7 + boil) * 0.6,
-      );
+  // Accumulating small scattered crack lines (visible from Hit 1 onward)
+  if (sideOnly === undefined || sideOnly === -crack.exitDir) {
+    const visibleLevel = Math.min(5, crack.hitCount);
+    if (visibleLevel > 0) {
+      const fadeScattered = openWidth > 44 ? clamp(1 - (openWidth - 44) / 40, 0.35, 1) : 1;
+      ctx.save();
+      ctx.globalAlpha *= fadeScattered;
+      for (const sc of crack.scatteredCracks) {
+        if (sc.hitLevel > visibleLevel) continue;
+        // Skip center segments once the main dark cavity rips wide open
+        if (openWidth > 26 && Math.abs((sc.x1 + sc.x2) * 0.5) < openWidth * 0.34) continue;
+        ctx.lineWidth = sc.width;
+        drawSketchLine(ctx, sc.x1, sc.y1, sc.mx, sc.my, boil, sc.seed);
+        ctx.lineWidth = sc.width * 0.78;
+        drawSketchLine(ctx, sc.mx, sc.my, sc.x2, sc.y2, boil, sc.seed + 0.6);
+      }
+      ctx.restore();
     }
-    ctx.stroke();
-
-    // Subtle chalky secondary rim for torn depth
-    ctx.save();
-    ctx.lineWidth = 2.6;
-    ctx.globalAlpha *= 0.6;
-    const outward = seedBase < 50 ? -5.5 : 5.5;
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x + outward * 0.3, pts[0].y);
-    for (let i = 1; i < pts.length - 1; i++) {
-      ctx.lineTo(pts[i].x + outward, pts[i].y + 1);
-    }
-    ctx.lineTo(pts[pts.length - 1].x + outward * 0.3, pts[pts.length - 1].y);
-    ctx.stroke();
-    ctx.restore();
-  };
-
-  if (sideOnly === -1 || sideOnly === undefined) drawLip(leftPts, 40);
-  if (sideOnly === 1 || sideOnly === undefined) drawLip(rightPts, 60);
-
-  // Small jagged threshold highlight at the bottom where the robot trips
-  if (sideOnly === undefined && splitFrac > 0.7) {
-    ctx.lineWidth = 4.6;
-    const botL = leftPts[leftPts.length - 1];
-    const botR = rightPts[rightPts.length - 1];
-    drawSketchLine(ctx, botL.x - 10, botL.y + 1, botR.x + 10, botR.y + 1, boil, 95.3);
   }
 
-  // Peeking robot hands gripping the torn edges to pry the wall open
-  if (handGripAmt > 0.04) {
-    const midIdx = Math.floor(CRACK_SEGMENTS * 0.52);
-    if (sideOnly === -1 || sideOnly === undefined) {
-      const lp = leftPts[midIdx];
-      drawPryingHand(ctx, lp.x, lp.y - 2, -1, handGripAmt, boil);
+  if (splitFrac > 0.02) {
+    const { leftPts, rightPts } = getCrackGeometry(crack, splitFrac, openWidth);
+
+    const drawLip = (pts: Point[], seedBase: number) => {
+      ctx.lineWidth = 5.2;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(
+          pts[i].x + Math.sin(seedBase + i * 2.1 + boil) * 0.7,
+          pts[i].y + Math.cos(seedBase + i * 1.7 + boil) * 0.6,
+        );
+      }
+      ctx.stroke();
+
+      // Subtle chalky secondary rim for torn depth
+      ctx.save();
+      ctx.lineWidth = 2.6;
+      ctx.globalAlpha *= 0.6;
+      const outward = seedBase < 50 ? -5.5 : 5.5;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x + outward * 0.3, pts[0].y);
+      for (let i = 1; i < pts.length - 1; i++) {
+        ctx.lineTo(pts[i].x + outward, pts[i].y + 1);
+      }
+      ctx.lineTo(pts[pts.length - 1].x + outward * 0.3, pts[pts.length - 1].y);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    if (sideOnly === -1 || sideOnly === undefined) drawLip(leftPts, 40);
+    if (sideOnly === 1 || sideOnly === undefined) drawLip(rightPts, 60);
+
+    // Extending jagged top and bottom hairline crack lines
+    if (splitFrac > 0.25) {
+      const tailGrow = clamp((splitFrac - 0.25) / 0.65, 0, 1);
+      const topMidX = (leftPts[0].x + rightPts[0].x) * 0.5;
+      const topMidY = (leftPts[0].y + rightPts[0].y) * 0.5;
+      const topKinkX = topMidX + (crack.exitDir === 1 ? -6 : 6) * tailGrow;
+      const topKinkY = topMidY - 16 * tailGrow;
+      const topEndX = topMidX + (crack.exitDir === 1 ? 5 : -5) * tailGrow;
+      const topEndY = topMidY - 34 * tailGrow;
+
+      const botL = leftPts[leftPts.length - 1];
+      const botR = rightPts[rightPts.length - 1];
+      const botMidX = (botL.x + botR.x) * 0.5;
+      const botMidY = (botL.y + botR.y) * 0.5;
+      const botKinkX = botMidX + (crack.exitDir === 1 ? 6 : -6) * tailGrow;
+      const botKinkY = botMidY + 14 * tailGrow;
+      const botEndX = botMidX + (crack.exitDir === 1 ? -4 : 4) * tailGrow;
+      const botEndY = botMidY + 28 * tailGrow;
+
+      if (sideOnly === undefined || sideOnly === -crack.exitDir) {
+        ctx.save();
+        ctx.lineWidth = 3.8;
+        drawSketchLine(ctx, topMidX, topMidY, topKinkX, topKinkY, boil, 91.1);
+        ctx.lineWidth = 2.5;
+        drawSketchLine(ctx, topKinkX, topKinkY, topEndX, topEndY, boil, 91.7);
+
+        ctx.lineWidth = 3.8;
+        drawSketchLine(ctx, botMidX, botMidY, botKinkX, botKinkY, boil, 92.3);
+        ctx.lineWidth = 2.5;
+        drawSketchLine(ctx, botKinkX, botKinkY, botEndX, botEndY, boil, 92.9);
+        ctx.restore();
+      }
     }
-    if (sideOnly === 1 || sideOnly === undefined) {
-      const rp = rightPts[midIdx];
-      drawPryingHand(ctx, rp.x, rp.y + 4, 1, handGripAmt, boil);
+
+    // Wider jagged threshold highlight at the bottom where the robot trips
+    if (sideOnly === undefined && splitFrac > 0.65) {
+      ctx.lineWidth = 4.4;
+      const botL = leftPts[leftPts.length - 1];
+      const botR = rightPts[rightPts.length - 1];
+      drawSketchLine(ctx, botL.x - 24, botL.y + 1, botR.x + 24, botR.y + 1, boil, 95.3);
+    }
+
+    // Peeking robot hands gripping the torn edges to pry the wall open
+    if (handGripAmt > 0.04) {
+      const midIdx = Math.floor(CRACK_SEGMENTS * 0.52);
+      if (sideOnly === -1 || sideOnly === undefined) {
+        const lp = leftPts[midIdx];
+        drawPryingHand(ctx, lp.x, lp.y - 2, -1, handGripAmt, boil);
+      }
+      if (sideOnly === 1 || sideOnly === undefined) {
+        const rp = rightPts[midIdx];
+        drawPryingHand(ctx, rp.x, rp.y + 4, 1, handGripAmt, boil);
+      }
     }
   }
 
@@ -1005,7 +1133,44 @@ export function AIAgentOverlay() {
     let subBursts: SubBurst[] = [];
     let trail: TrailDot[] = [];
     let dustPuffs: DustPuff[] = [];
+    let concreteChunks: ConcreteChunk[] = [];
     let cracks: CrackPortal[] = [];
+
+    const spawnConcreteChunks = (
+      cx: number,
+      cy: number,
+      count: number,
+      minR: number,
+      maxR: number,
+      speedMin: number,
+      speedMax: number,
+    ) => {
+      const fills = ['#FFFFFF', '#E6FAF8', '#D1F4F1'];
+      for (let i = 0; i < count; i++) {
+        const baseR = rand(minR, maxR);
+        const sides = Math.floor(rand(4, 6.9));
+        const verts: Point[] = [];
+        for (let s = 0; s < sides; s++) {
+          const ang = (s / sides) * Math.PI * 2 + rand(-0.28, 0.28);
+          const rr = baseR * rand(0.65, 1.18);
+          verts.push({ x: Math.cos(ang) * rr, y: Math.sin(ang) * rr });
+        }
+        const vx = rand(-speedMax, speedMax);
+        concreteChunks.push({
+          x: cx + rand(-8, 8),
+          y: cy + rand(-14, 14),
+          vx: Math.abs(vx) < speedMin ? Math.sign(vx || 1) * speedMin : vx,
+          vy: rand(-95, -24),
+          angle: rand(0, Math.PI * 2),
+          vAngle: rand(-9, 9),
+          gravity: rand(220, 310),
+          life: 0,
+          maxLife: rand(0.95, 1.55),
+          verts,
+          fill: fills[Math.floor(Math.random() * fills.length)],
+        });
+      }
+    };
 
     const spawnDustPuffCluster = (
       cx: number,
@@ -1096,7 +1261,7 @@ export function AIAgentOverlay() {
 
       agent.phase = 'spawn';
       agent.phaseTime = 0;
-      agent.phaseDuration = ROBOT_EMERGE_END;
+      agent.phaseDuration = crack.breakDuration + EMERGE_END_OFFSET;
       agent.variantIndex = nextVariant;
       agent.pos = spawnPos;
       agent.target = pickLongWaypoint(width, height, spawnPos);
@@ -1221,41 +1386,61 @@ export function AIAgentOverlay() {
 
     const getCrackState = (c: CrackPortal) => {
       const t = c.age;
-      const splitFrac =
-        t < CRACK_SPLIT_END ? 1 - Math.pow(1 - clamp(t / CRACK_SPLIT_END, 0, 1), 2.4) : 1;
+      const d = c.breakDuration;
+      const h4 = d * HIT_FRACTIONS[3];
+      const h5 = d * HIT_FRACTIONS[4];
+      const h6 = d * HIT_FRACTIONS[5];
+      const tPryEnd = d + PRY_END_OFFSET;
+      const tSqueezeEnd = d + SQUEEZE_END_OFFSET;
+
+      // Vertical crack seam only starts splitting open on Hit 4, then rips fully open by Hit 6
+      let splitFrac = 0;
+      if (t >= h4 && t < h5) {
+        splitFrac = 0.25 + 0.3 * clamp((t - h4) / (h5 - h4), 0, 1);
+      } else if (t >= h5 && t < h6) {
+        splitFrac = 0.55 + 0.45 * clamp((t - h5) / (h6 - h5), 0, 1);
+      } else if (t >= h6) {
+        splitFrac = 1;
+      }
 
       let openWidth = 0;
       let handGripAmt = 0;
-      if (t < CRACK_SPLIT_END) {
-        openWidth = 10 * splitFrac;
-      } else if (t < CRACK_PRY_END) {
-        // Two straining tugs prying the crack wide open
-        const u = (t - CRACK_SPLIT_END) / (CRACK_PRY_END - CRACK_SPLIT_END);
+      if (t < h4) {
+        openWidth = 0;
+      } else if (t < h5) {
+        // Narrow dark sliver opens after concrete starts falling
+        openWidth = 4 + 8 * clamp((t - h4) / 0.14, 0, 1);
+      } else if (t < h6) {
+        // Cracks wider as bigger chunks fall out
+        openWidth = 12 + 18 * clamp((t - h5) / 0.16, 0, 1);
+      } else if (t < tPryEnd) {
+        // Breakthrough! Hands grip edges and pry it wide open
+        const u = clamp((t - h6) / (tPryEnd - h6), 0, 1);
         if (u < 0.42) {
           const p = u / 0.42;
-          openWidth = 10 + 28 * (1 - Math.pow(1 - p, 2));
+          openWidth = 30 + 24 * (1 - Math.pow(1 - p, 2));
         } else if (u < 0.58) {
           const p = (u - 0.42) / 0.16;
-          openWidth = 38 - 7 * Math.sin(p * Math.PI);
+          openWidth = 54 - 7 * Math.sin(p * Math.PI);
         } else {
           const p = (u - 0.58) / 0.42;
-          openWidth = 36 + 34 * (1 - Math.pow(1 - p, 2.2));
+          openWidth = 50 + 22 * (1 - Math.pow(1 - p, 2.2));
         }
         handGripAmt = clamp(u * 6, 0, 1) * (1 - clamp((u - 0.82) / 0.18, 0, 1));
-      } else if (t < ROBOT_SQUEEZE_END) {
+      } else if (t < tSqueezeEnd) {
         // Bulge & flex as robot struggles through
-        const u = (t - CRACK_PRY_END) / (ROBOT_SQUEEZE_END - CRACK_PRY_END);
+        const u = (t - tPryEnd) / (tSqueezeEnd - tPryEnd);
         openWidth = 68 + Math.sin(u * Math.PI) * 14 + Math.sin(u * Math.PI * 5) * 3;
       } else {
         // Relax gently while staying visibly cracked as the robot dusts off & walks away
-        const u = clamp((t - ROBOT_SQUEEZE_END) / (c.lifetime - ROBOT_SQUEEZE_END), 0, 1);
+        const u = clamp((t - tSqueezeEnd) / (c.lifetime - tSqueezeEnd), 0, 1);
         openWidth = 66 - u * 22;
       }
 
       const fadeOut =
-        t <= CRACK_FADE_START
+        t <= c.fadeStart
           ? 1
-          : 1 - clamp((t - CRACK_FADE_START) / (c.lifetime - CRACK_FADE_START), 0, 1);
+          : 1 - clamp((t - c.fadeStart) / (c.lifetime - c.fadeStart), 0, 1);
       const alpha = clamp(t / 0.08, 0, 1) * Math.pow(fadeOut, 1.35);
 
       return { alpha, splitFrac, openWidth, handGripAmt };
@@ -1269,41 +1454,66 @@ export function AIAgentOverlay() {
       const boil = Math.floor(elapsed * 8.5);
       ctx.clearRect(0, 0, width, height);
 
-      // Update wall cracks & tear particles
+      // Update wall cracks & trigger escalating hits from behind over 5-7 seconds
       for (let i = cracks.length - 1; i >= 0; i--) {
         const c = cracks[i];
         c.age += dt;
-        if (!c.splitSparked && c.age >= 0.06) {
-          c.splitSparked = true;
-          for (let s = 0; s < 10; s++) {
-            const sy = c.y + rand(-18, 22);
-            sparks.push({
-              x: c.x + rand(-2, 2),
-              y: sy,
-              vx: rand(-48, 48),
-              vy: rand(-40, 12),
-              life: 0,
-              maxLife: rand(0.32, 0.62),
-              size: rand(0.9, 1.6),
-              color: SPARK_COLORS[Math.floor(Math.random() * SPARK_COLORS.length)],
-              history: [{ x: c.x, y: sy }],
-              gravity: 95,
-              drag: 0.92,
-              twinkleSeed: Math.random() * 100,
-              kind: 'glow',
-            });
+        const frac = c.age / c.breakDuration;
+
+        while (c.hitCount < HIT_FRACTIONS.length && frac >= HIT_FRACTIONS[c.hitCount]) {
+          c.hitCount += 1;
+          c.lastHitTime = c.age;
+          const hit = c.hitCount;
+
+          if (hit === 1) {
+            // Tiny first thump: small dust puff & a few faint scattered lines
+            spawnDustPuffCluster(c.x, c.y + 2, 3, -18, 18, -14, 6, 2.2, 3.6, 0.42);
+            rings.push({ x: c.x, y: c.y + 2, radius: 2, maxRadius: 11, life: 0, maxLife: 0.24 });
+          } else if (hit === 2) {
+            // Harder knock: more cracks & small dust puff
+            spawnDustPuffCluster(c.x, c.y + 2, 4, -22, 22, -16, 6, 2.4, 4.0, 0.46);
+            rings.push({ x: c.x, y: c.y + 2, radius: 3, maxRadius: 15, life: 0, maxLife: 0.26 });
+          } else if (hit === 3) {
+            // First tiny concrete chips break loose
+            spawnDustPuffCluster(c.x, c.y + 2, 5, -26, 26, -18, 8, 2.6, 4.4, 0.5);
+            spawnConcreteChunks(c.x, c.y + 2, 2, 2.0, 3.2, 16, 48);
+            rings.push({ x: c.x, y: c.y + 2, radius: 3, maxRadius: 18, life: 0, maxLife: 0.28 });
+          } else if (hit === 4) {
+            // Heavy bash: slit cracks open & concrete chunks tumble out
+            spawnDustPuffCluster(c.x, c.y + 2, 6, -32, 32, -22, 8, 2.8, 4.8, 0.54);
+            spawnConcreteChunks(c.x, c.y + 2, 4, 2.4, 4.2, 20, 62);
+            rings.push({ x: c.x, y: c.y + 2, radius: 4, maxRadius: 21, life: 0, maxLife: 0.3 });
+          } else if (hit === 5) {
+            // Huge smash: bigger chunks fall & crack widens
+            spawnDustPuffCluster(c.x, c.y + 2, 7, -36, 36, -24, 10, 3.0, 5.2, 0.56);
+            spawnConcreteChunks(c.x, c.y + 2, 6, 2.8, 5.0, 24, 76);
+            rings.push({ x: c.x, y: c.y + 2, radius: 4, maxRadius: 24, life: 0, maxLife: 0.32 });
+          } else if (hit === 6) {
+            // Final breakthrough! Burst of concrete chunks & dust puff as crack rips open
+            spawnDustPuffCluster(c.x, c.y + 2, 9, -42, 42, -28, 12, 3.2, 5.6, 0.62);
+            spawnConcreteChunks(c.x, c.y + 2, 8, 2.6, 5.6, 28, 92);
+            for (let s = 0; s < 8; s++) {
+              const sy = c.y + rand(-18, 22);
+              sparks.push({
+                x: c.x + rand(-3, 3),
+                y: sy,
+                vx: rand(-48, 48),
+                vy: rand(-42, 10),
+                life: 0,
+                maxLife: rand(0.3, 0.58),
+                size: rand(0.8, 1.5),
+                color: SPARK_COLORS[Math.floor(Math.random() * SPARK_COLORS.length)],
+                history: [{ x: c.x, y: sy }],
+                gravity: 110,
+                drag: 0.92,
+                twinkleSeed: Math.random() * 100,
+                kind: 'glow',
+              });
+            }
+            rings.push({ x: c.x, y: c.y + 2, radius: 5, maxRadius: 28, life: 0, maxLife: 0.36 });
           }
-          spawnDustPuffCluster(c.x, c.y + 4, 4, -22, 22, -16, 6, 2.2, 3.8, 0.44);
         }
-        if (!c.prySpark1 && c.age >= CRACK_SPLIT_END + 0.1) {
-          c.prySpark1 = true;
-          spawnDustPuffCluster(c.x, c.y + 2, 3, -30, 30, -14, 4, 2.0, 3.6, 0.4);
-        }
-        if (!c.prySpark2 && c.age >= CRACK_SPLIT_END + 0.26) {
-          c.prySpark2 = true;
-          spawnDustPuffCluster(c.x - 8, c.y + 2, 3, -38, -8, -18, 2, 2.2, 4.0, 0.45);
-          spawnDustPuffCluster(c.x + 8, c.y + 2, 3, 8, 38, -18, 2, 2.2, 4.0, 0.45);
-        }
+
         if (c.age >= c.lifetime) {
           for (const a of agents) {
             if (a.crack === c) a.crack = null;
@@ -1399,15 +1609,25 @@ export function AIAgentOverlay() {
           }
         } else if (agent.phase === 'spawn') {
           const crack = agent.crack;
-          if (agent.phaseTime >= CRACK_PRY_END) {
+          const d = crack ? crack.breakDuration : 5.5;
+          const tPryEnd = d + PRY_END_OFFSET;
+          const tSqueezeEnd = d + SQUEEZE_END_OFFSET;
+          const tSnagEnd = d + SNAG_END_OFFSET;
+          const tBalanceEnd = d + BALANCE_END_OFFSET;
+          const tFallEnd = d + FALL_END_OFFSET;
+          const tDazedEnd = d + DAZED_END_OFFSET;
+          const tStandEnd = d + STAND_END_OFFSET;
+          const tEmergeEnd = d + EMERGE_END_OFFSET;
+
+          if (agent.phaseTime >= tPryEnd) {
             drawAgent = true;
             emergingCrack = crack;
             const t = agent.phaseTime;
             const ms = MOTION_SCALE;
 
-            if (t < ROBOT_SQUEEZE_END) {
+            if (t < tSqueezeEnd) {
               // Struggle and squeeze through the torn crack opening
-              const u = clamp((t - CRACK_PRY_END) / (ROBOT_SQUEEZE_END - CRACK_PRY_END), 0, 1);
+              const u = clamp((t - tPryEnd) / (tSqueezeEnd - tPryEnd), 0, 1);
               // Push-pause-push struggle curve before popping out at u > 0.72
               const pushProgress =
                 u < 0.35
@@ -1467,7 +1687,7 @@ export function AIAgentOverlay() {
                   0.45,
                 );
               }
-            } else if (t < TRIP_SNAG_END) {
+            } else if (t < tSnagEnd) {
               // Foot snags on the jagged bottom crack threshold!
               if (!agent.tripSnagSparked) {
                 agent.tripSnagSparked = true;
@@ -1492,7 +1712,7 @@ export function AIAgentOverlay() {
                   });
                 }
               }
-              const u = clamp((t - ROBOT_SQUEEZE_END) / (TRIP_SNAG_END - ROBOT_SQUEEZE_END), 0, 1);
+              const u = clamp((t - tSqueezeEnd) / (tSnagEnd - tSqueezeEnd), 0, 1);
               agent.scale = 1;
               tripFactor = clamp(u * 1.15, 0, 0.92);
               agent.walkAmt = 0.55;
@@ -1501,9 +1721,9 @@ export function AIAgentOverlay() {
               renderY = agent.pos.y + (-Math.sin(u * Math.PI) * 5 + u * 2) * ms;
               rotation = agent.facing * (0.14 + u * 0.42);
               agent.antennaLag = -agent.facing * 13 * u;
-            } else if (t < BALANCE_END) {
+            } else if (t < tBalanceEnd) {
               // Teeters forward & backward, frantically shuffling feet while barely keeping balance
-              const u = clamp((t - TRIP_SNAG_END) / (BALANCE_END - TRIP_SNAG_END), 0, 1);
+              const u = clamp((t - tSnagEnd) / (tBalanceEnd - tSnagEnd), 0, 1);
               let wobble = 0;
               if (u < 0.22) {
                 // Big forward pitch
@@ -1544,9 +1764,9 @@ export function AIAgentOverlay() {
                   r: rand(0.8, 1.4),
                 });
               }
-            } else if (t < FALL_END) {
+            } else if (t < tFallEnd) {
               // Fast head-first faceplant straight onto the ground
-              const u = clamp((t - BALANCE_END) / (FALL_END - BALANCE_END), 0, 1);
+              const u = clamp((t - tBalanceEnd) / (tFallEnd - tBalanceEnd), 0, 1);
               const fallEase = Math.pow(u, 1.9);
               agent.scale = 1;
               tripFactor = 1 - fallEase * 0.75;
@@ -1571,9 +1791,9 @@ export function AIAgentOverlay() {
                   maxLife: 0.28,
                 });
               }
-            } else if (t < DAZED_END) {
+            } else if (t < tDazedEnd) {
               // Quick dazed pause flat on face with X X eyes and orbiting dots
-              const u = clamp((t - FALL_END) / (DAZED_END - FALL_END), 0, 1);
+              const u = clamp((t - tFallEnd) / (tDazedEnd - tFallEnd), 0, 1);
               const flop = Math.exp(-u * 7.0) * Math.sin(u * Math.PI * 3.5);
               agent.scale = 1;
               tripFactor = 0.12 * (1 - u);
@@ -1585,9 +1805,9 @@ export function AIAgentOverlay() {
               squashY = 1 + Math.abs(flop) * 0.12;
               rotation = agent.facing * (1.72 - u * 0.12);
               agent.antennaLag = Math.sin(elapsed * 26) * 4.5 * (1 - u);
-            } else if (t < STAND_END) {
+            } else if (t < tStandEnd) {
               // Pushes back up to standing
-              const u = clamp((t - DAZED_END) / (STAND_END - DAZED_END), 0, 1);
+              const u = clamp((t - tDazedEnd) / (tStandEnd - tDazedEnd), 0, 1);
               const riseEase = 1 - Math.pow(1 - u, 2.2);
               agent.scale = 1;
               tripFactor = 0;
@@ -1600,7 +1820,7 @@ export function AIAgentOverlay() {
               agent.antennaLag = Math.sin(u * Math.PI * 2) * 3 * (1 - u);
             } else {
               // Alternates sweeping both hands across chest to brush off puffs of dust
-              const u = clamp((t - STAND_END) / (ROBOT_EMERGE_END - STAND_END), 0, 1);
+              const u = clamp((t - tStandEnd) / (tEmergeEnd - tStandEnd), 0, 1);
               agent.scale = 1;
               agent.walkAmt = 0;
               const fadeEdge = clamp(u * 10, 0, 1) * clamp((1 - u) * 10, 0, 1);
@@ -1871,7 +2091,44 @@ export function AIAgentOverlay() {
         ctx.restore();
       }
 
-      // Draw soft dust puffs (tear, faceplant, chest-brushing)
+      // Draw tumbling concrete wall chunks falling out of the crack
+      for (let i = concreteChunks.length - 1; i >= 0; i--) {
+        const ch = concreteChunks[i];
+        ch.life += dt;
+        if (ch.life >= ch.maxLife) {
+          concreteChunks.splice(i, 1);
+          continue;
+        }
+        ch.x += ch.vx * dt;
+        ch.y += ch.vy * dt;
+        ch.vy += ch.gravity * dt;
+        ch.vx *= Math.pow(0.985, dt * 60);
+        ch.angle += ch.vAngle * dt;
+        const norm = ch.life / ch.maxLife;
+        const alpha = norm < 0.72 ? 1 : 1 - (norm - 0.72) / 0.28;
+
+        ctx.save();
+        ctx.translate(ch.x, ch.y);
+        ctx.rotate(ch.angle);
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.fillStyle = ch.fill;
+        ctx.strokeStyle = '#06343C';
+        ctx.lineWidth = 1.1;
+        ctx.lineJoin = 'round';
+        ctx.shadowColor = 'rgba(1, 56, 63, 0.35)';
+        ctx.shadowBlur = 3;
+        ctx.beginPath();
+        ctx.moveTo(ch.verts[0].x, ch.verts[0].y);
+        for (let v = 1; v < ch.verts.length; v++) {
+          ctx.lineTo(ch.verts[v].x, ch.verts[v].y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw soft dust puffs (cracking, faceplant, chest-brushing)
       for (let i = dustPuffs.length - 1; i >= 0; i--) {
         const dp = dustPuffs[i];
         dp.life += dt;
