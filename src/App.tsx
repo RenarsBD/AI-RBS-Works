@@ -129,6 +129,17 @@ export default function App() {
 
   return (
     <>
+      <div
+        aria-hidden="true"
+        className="page-gradient pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      >
+        <img
+          src="/water-web.svg"
+          alt=""
+          className="h-full w-full select-none object-cover object-top"
+        />
+      </div>
+
       {activeView === 'build-vs-buy' ? (
         <BuildVsBuyAdvisor onBack={backToHome} />
       ) : activeView === 'hub-and-spoke' ? (
@@ -136,14 +147,7 @@ export default function App() {
       ) : activeView === 'delegation-ladder' ? (
         <DelegationLadder onBack={backToHome} />
       ) : (
-        <div className="page-gradient relative isolate min-h-[1100px] overflow-x-clip px-6 py-8">
-          <img
-            src="/water-web.svg"
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none object-cover object-top"
-          />
-
+        <div className="relative min-h-screen overflow-x-clip px-6 py-8">
           <div className="relative z-10 mx-auto flex max-w-[1120px] flex-col gap-10">
             <header className="water-text-shadow flex flex-wrap items-center justify-between gap-x-7 gap-y-3">
               <a

@@ -54,16 +54,9 @@ export function HubSpokeBalance({ onBack }: HubSpokeBalanceProps) {
   };
 
   return (
-    <div className="page-gradient relative isolate flex min-h-screen flex-col overflow-x-clip">
-      <img
-        src="/water-web.svg"
-        alt=""
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none object-cover object-top"
-      />
-
+    <div className="relative flex min-h-screen flex-col overflow-x-clip">
       <div className="relative z-10 flex min-h-screen flex-col">
-        <header className="water-text-shadow sticky top-0 z-30 border-b border-white/20 backdrop-blur-md">
+        <header className="water-text-shadow border-b border-white/20">
           <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-3 px-6 py-3.5 sm:px-8">
             <div className="flex min-w-0 items-center gap-3.5">
               <button

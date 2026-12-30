@@ -299,14 +299,7 @@ export function BuildVsBuyAdvisor({ onBack }: BuildVsBuyAdvisorProps) {
   };
 
   return (
-    <div className="page-gradient relative isolate flex min-h-screen flex-col overflow-x-clip">
-      <img
-        src="/water-web.svg"
-        alt=""
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none object-cover object-top"
-      />
-
+    <div className="relative flex min-h-screen flex-col overflow-x-clip">
       <div className="relative z-10 flex min-h-screen flex-col">
         <Header
           onBack={onBack}
