@@ -284,11 +284,11 @@ const SQUEEZE_END_OFFSET = 1.02;
 const SNAG_END_OFFSET = 1.16;
 const BALANCE_END_OFFSET = 2.02;
 const FALL_END_OFFSET = 2.22;
-const DAZED_END_OFFSET = 2.72;
-const STAND_END_OFFSET = 3.26;
-const EMERGE_END_OFFSET = 4.40;
-const CRACK_FADE_START_OFFSET = 3.40;
-const CRACK_LIFETIME_OFFSET = 6.00;
+const DAZED_END_OFFSET = 3.62;
+const STAND_END_OFFSET = 5.22;
+const EMERGE_END_OFFSET = 6.36;
+const CRACK_FADE_START_OFFSET = 5.40;
+const CRACK_LIFETIME_OFFSET = 8.00;
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
@@ -1806,18 +1806,24 @@ export function AIAgentOverlay() {
               rotation = agent.facing * (1.72 - u * 0.12);
               agent.antennaLag = Math.sin(elapsed * 26) * 4.5 * (1 - u);
             } else if (t < tStandEnd) {
-              // Pushes back up to standing
+              // Slow, slightly labored push-up back to standing
               const u = clamp((t - tDazedEnd) / (tStandEnd - tDazedEnd), 0, 1);
-              const riseEase = 1 - Math.pow(1 - u, 2.2);
+              const baseRise =
+                u < 0.42
+                  ? (u / 0.42) * 0.36
+                  : u < 0.54
+                    ? 0.36 - Math.sin(((u - 0.42) / 0.12) * Math.PI) * 0.04
+                    : 0.36 + (1 - Math.pow(1 - (u - 0.54) / 0.46, 2.0)) * 0.64;
+              const riseEase = clamp(baseRise, 0, 1);
               agent.scale = 1;
               tripFactor = 0;
-              proneAmt = (1 - clamp(u * 1.45, 0, 1)) * 0.9;
+              proneAmt = (1 - clamp(u * 1.25, 0, 1)) * 0.9;
               agent.walkAmt = u * 0.15;
               agent.walkPhase += dt * 4;
               renderX = agent.pos.x + agent.facing * 76 * ms;
               renderY = agent.pos.y + 38 * ms * (1 - riseEase);
               rotation = agent.facing * 1.6 * (1 - riseEase);
-              agent.antennaLag = Math.sin(u * Math.PI * 2) * 3 * (1 - u);
+              agent.antennaLag = Math.sin(u * Math.PI * 3) * 3.5 * (1 - u);
             } else {
               // Alternates sweeping both hands across chest to brush off puffs of dust
               const u = clamp((t - tStandEnd) / (tEmergeEnd - tStandEnd), 0, 1);
