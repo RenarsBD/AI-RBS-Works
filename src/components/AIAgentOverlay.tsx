@@ -60,13 +60,37 @@ interface TrailDot {
   r: number;
 }
 
-interface DoorPortal {
+interface DustPuff {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  grow: number;
+  life: number;
+  maxLife: number;
+  alpha: number;
+}
+
+interface CrackBranch {
+  y: number;
+  side: -1 | 1;
+  len: number;
+  dy: number;
+  kink: number;
+}
+
+interface CrackPortal {
   x: number;
   y: number;
   age: number;
   lifetime: number;
-  sparkleSpawned: boolean;
-  hingeSide: -1 | 1;
+  splitSparked: boolean;
+  prySpark1: boolean;
+  prySpark2: boolean;
+  exitDir: -1 | 1;
+  spineOffsets: number[];
+  branches: CrackBranch[];
 }
 
 interface RobotVariant {
@@ -118,7 +142,9 @@ interface Agent {
   shakeSparkTimer: number;
   tripSnagSparked: boolean;
   tripImpactSparked: boolean;
-  door: DoorPortal | null;
+  brushPuffStep: number;
+  squeezePopped: boolean;
+  crack: CrackPortal | null;
   explosionCenter: Point | null;
   isExplosionLeader: boolean;
 }
@@ -221,15 +247,20 @@ const AGENT_COUNT = 2;
 const COLLISION_DIST = 26;
 const SPARK_COLORS = ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#E6FFFD', '#C2FAF4', '#FFF5D6'];
 
-const DOOR_HALF_W = 46;
-const DOOR_TOP_Y = -74;
-const DOOR_BOT_Y = 98;
-const DOOR_LIFETIME = 3.65;
-const DOOR_OPEN_START = 0.08;
-const DOOR_OPEN_END = 0.30;
-const ROBOT_EMERGE_START = 0.18;
-const ROBOT_EMERGE_END = 2.78;
-const DOOR_FADE_START = 1.85;
+const CRACK_TOP_Y = -80;
+const CRACK_BOT_Y = 98;
+const CRACK_SEGMENTS = 9;
+const CRACK_SPLIT_END = 0.22;
+const CRACK_PRY_END = 0.58;
+const ROBOT_SQUEEZE_END = 1.24;
+const TRIP_SNAG_END = 1.38;
+const BALANCE_END = 2.24;
+const FALL_END = 2.44;
+const DAZED_END = 2.94;
+const STAND_END = 3.48;
+const ROBOT_EMERGE_END = 4.62;
+const CRACK_FADE_START = 3.60;
+const CRACK_LIFETIME = 6.20;
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
@@ -317,6 +348,7 @@ function drawRobot(
   brushTime = 0,
   proneAmt = 0,
   shrugAmt = 0,
+  squeezeAmt = 0,
 ) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -338,7 +370,7 @@ function drawRobot(
   const liftL = Math.max(0, Math.cos(walkPhase)) * walkAmt;
   const liftR = Math.max(0, -Math.cos(walkPhase)) * walkAmt;
 
-  const panicWave = Math.max(shakeIntensity, tripFactor * 0.75) * Math.sin(time * 42);
+  const panicWave = Math.max(shakeIntensity, tripFactor * 0.9) * Math.sin(time * 42);
   const panicArmRaise = shakeIntensity * 22;
 
   const drawLeg = (
@@ -413,20 +445,57 @@ function drawRobot(
       side * panicWave * 7 -
       18 * tripFactor;
 
+    // Windmill flailing while frantically teetering on the threshold
+    if (tripFactor > 0.05) {
+      const windmill = Math.sin(time * 24 + (side === -1 ? 0 : Math.PI));
+      const flailX = sx + side * (16 + Math.abs(windmill) * 14) + facing * 10 * Math.max(0, windmill);
+      const flailY = sy - 8 + windmill * 18;
+      elbowX = elbowX + (sx + side * 14 - elbowX) * tripFactor;
+      elbowY = elbowY + (sy - 4 + windmill * 9 - elbowY) * tripFactor;
+      handX = handX + (flailX - handX) * tripFactor;
+      handY = handY + (flailY - handY) * tripFactor;
+    }
+
+    // Bracing outward against the torn wall crack while squeezing through
+    if (squeezeAmt > 0.02) {
+      const effortJiggle = Math.sin(time * 28 + side) * 3;
+      const braceElbowX = side * (torsoHalfW + 14) + facing * 4;
+      const braceElbowY = sy + 6 + effortJiggle;
+      const braceHandX = side * (torsoHalfW + 22) + facing * 2;
+      const braceHandY = sy - 4 + effortJiggle * 0.7;
+      elbowX = elbowX + (braceElbowX - elbowX) * squeezeAmt;
+      elbowY = elbowY + (braceElbowY - elbowY) * squeezeAmt;
+      handX = handX + (braceHandX - handX) * squeezeAmt;
+      handY = handY + (braceHandY - handY) * squeezeAmt;
+    }
+
     if (brushAmt > 0.02) {
-      const isLeftTurn = brushTime < 0.5;
-      const localU = isLeftTurn ? brushTime / 0.5 : (brushTime - 0.5) / 0.5;
-      const active = (side === -1 && isLeftTurn) || (side === 1 && !isLeftTurn);
-      if (active) {
-        const sweep = Math.sin(localU * Math.PI * 2);
-        const targetElbowX = side * (torsoHalfW + 8);
-        const targetElbowY = sy + 12 + sweep * 2;
-        const targetHandX = -side * 4 + sweep * 12;
-        const targetHandY = torsoTopY + 15 + Math.abs(sweep) * 5;
+      // 4 crisp alternating sweeps: Left -> Right -> Left -> Right
+      const scaled = clamp(brushTime * 4, 0, 3.999);
+      const step = Math.floor(scaled);
+      const localU = scaled - step;
+      const activeSide: -1 | 1 = step % 2 === 0 ? -1 : 1;
+      const arc = Math.sin(localU * Math.PI);
+      if (side === activeSide) {
+        const sweepAcross = Math.cos(localU * Math.PI);
+        const targetElbowX = side * (torsoHalfW + 9) - side * arc * 4;
+        const targetElbowY = sy + 13 - arc * 3;
+        const targetHandX = -side * (10 * (1 - sweepAcross * 0.85)) + side * 4;
+        const targetHandY = torsoTopY + 18 - arc * 7 + localU * 5;
         elbowX = elbowX + (targetElbowX - elbowX) * brushAmt;
         elbowY = elbowY + (targetElbowY - elbowY) * brushAmt;
         handX = handX + (targetHandX - handX) * brushAmt;
         handY = handY + (targetHandY - handY) * brushAmt;
+      } else {
+        // Opposite hand rests slightly away from the chest
+        const restElbowX = side * (torsoHalfW + 9);
+        const restElbowY = sy + 13;
+        const restHandX = side * (torsoHalfW + 12);
+        const restHandY = sy + 26;
+        elbowX = elbowX + (restElbowX - elbowX) * brushAmt;
+        elbowY = elbowY + (restElbowY - elbowY) * brushAmt;
+        handX = handX + (restHandX - handX) * brushAmt;
+        handY = handY + (restHandY - handY) * brushAmt;
       }
     }
 
@@ -583,7 +652,7 @@ function drawRobot(
   drawSketchLine(ctx, variant.topRight.x + variant.earW, variant.earTopY + 0.5 + variant.earTilt, variant.topRight.x + variant.earW + 1, variant.earBotY, boil, 11.6);
   drawSketchLine(ctx, variant.topRight.x + variant.earW + 1, variant.earBotY, variant.topRight.x, variant.earBotY - 1, boil, 12.7);
 
-  // Eyes (normal scribbled dots, or dizzy X X eyes when faceplanted)
+  // Eyes (normal scribbled dots, or dizzy X X eyes + tiny dazed sparkles when faceplanted)
   if (proneAmt > 0.45) {
     ctx.save();
     ctx.lineWidth = 3.8;
@@ -591,6 +660,17 @@ function drawRobot(
       const r = 4.2;
       drawSketchLine(ctx, eye.x - r, eye.y - r, eye.x + r, eye.y + r, boil, 70.1);
       drawSketchLine(ctx, eye.x + r, eye.y - r, eye.x - r, eye.y + r, boil, 70.7);
+    }
+    // Two tiny orbiting dazed dots above the head
+    if (proneAmt > 0.72) {
+      for (let d = 0; d < 2; d++) {
+        const ang = time * 6.5 + d * Math.PI;
+        const sx = Math.cos(ang) * 18;
+        const sy = variant.topLeft.y - 18 + Math.sin(ang) * 6;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   } else {
@@ -616,7 +696,15 @@ function drawRobot(
     ctx.stroke();
   } else if (tripFactor > 0.25) {
     ctx.beginPath();
-    ctx.ellipse(0, (variant.mouthL.y + variant.mouthR.y) * 0.5, 5.2, 4.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, (variant.mouthL.y + variant.mouthR.y) * 0.5, 5.2, 4.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (squeezeAmt > 0.35) {
+    // Strained squiggly grunt mouth while squeezing through the crack
+    ctx.beginPath();
+    const yMid = (variant.mouthL.y + variant.mouthR.y) * 0.5;
+    ctx.moveTo(-10, yMid + 1);
+    ctx.quadraticCurveTo(-4, yMid - 3.5, 0, yMid + 1);
+    ctx.quadraticCurveTo(4, yMid + 4, 10, yMid);
     ctx.stroke();
   } else if (shrugAmt > 0.3) {
     drawSketchLine(
@@ -641,181 +729,237 @@ function drawRobot(
   }
 }
 
-function drawDoorsBackground(
+function createCrackPortal(x: number, y: number, exitDir: -1 | 1): CrackPortal {
+  const spineOffsets: number[] = [];
+  for (let i = 0; i <= CRACK_SEGMENTS; i++) {
+    if (i === 0 || i === CRACK_SEGMENTS) {
+      spineOffsets.push(rand(-4, 4));
+    } else {
+      const sign = i % 2 === 0 ? 1 : -1;
+      spineOffsets.push(sign * rand(6, 15));
+    }
+  }
+  const branches: CrackBranch[] = [
+    { y: -46, side: -1, len: rand(16, 26), dy: rand(-14, -6), kink: rand(-5, 5) },
+    { y: -22, side: 1, len: rand(18, 28), dy: rand(-12, -2), kink: rand(-5, 5) },
+    { y: 18, side: -1, len: rand(14, 24), dy: rand(4, 14), kink: rand(-5, 5) },
+    { y: 52, side: 1, len: rand(15, 25), dy: rand(8, 18), kink: rand(-5, 5) },
+  ];
+  return {
+    x,
+    y,
+    age: 0,
+    lifetime: CRACK_LIFETIME,
+    splitSparked: false,
+    prySpark1: false,
+    prySpark2: false,
+    exitDir,
+    spineOffsets,
+    branches,
+  };
+}
+
+function getCrackGeometry(crack: CrackPortal, splitFrac: number, openWidth: number) {
+  const span = (CRACK_BOT_Y - CRACK_TOP_Y) * splitFrac;
+  const midY = (CRACK_TOP_Y + CRACK_BOT_Y) * 0.5;
+  const topY = midY - span * 0.5;
+  const leftPts: Point[] = [];
+  const rightPts: Point[] = [];
+
+  for (let i = 0; i <= CRACK_SEGMENTS; i++) {
+    const t = i / CRACK_SEGMENTS;
+    const py = topY + span * t;
+    // Taper to jagged points at top & bottom, bulge widest near chest/shoulders
+    const bulge = Math.sin(t * Math.PI);
+    const widthProfile = Math.pow(Math.max(0, bulge), 0.72);
+    const spine = crack.spineOffsets[i] * (0.45 + 0.55 * splitFrac);
+    const halfW = openWidth * 0.5 * widthProfile;
+    const jagL = (i % 2 === 1 ? -1 : 1) * 2.5 * widthProfile;
+    const jagR = (i % 2 === 0 ? -1 : 1) * 2.5 * widthProfile;
+    leftPts.push({ x: spine - halfW + jagL, y: py });
+    rightPts.push({ x: spine + halfW + jagR, y: py });
+  }
+  return { leftPts, rightPts, topY, botY: topY + span };
+}
+
+function drawPryingHand(
   ctx: CanvasRenderingContext2D,
-  door: DoorPortal,
+  x: number,
+  y: number,
+  side: -1 | 1,
+  gripAmt: number,
   boil: number,
-  alpha: number,
-  openProgress: number,
 ) {
   ctx.save();
-  ctx.translate(door.x, door.y);
+  ctx.translate(x, y);
+  ctx.globalAlpha *= clamp(gripAmt * 1.4, 0, 1);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = '#06343C';
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Cute chunky cartoon fingers curling out from inside the crack over the torn edge
+  const dir = side;
+  for (let f = -1; f <= 1; f++) {
+    const fy = f * 6.8 + Math.sin(boil * 1.4 + f) * 0.6;
+    ctx.beginPath();
+    ctx.ellipse(dir * 2.5, fy, 7.2, 4.1, dir * f * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  // Thumb knuckle tucked just above
+  ctx.beginPath();
+  ctx.ellipse(-dir * 1.8, -11.5, 4.8, 3.8, -dir * 0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCrackBackdrop(
+  ctx: CanvasRenderingContext2D,
+  crack: CrackPortal,
+  boil: number,
+  alpha: number,
+  splitFrac: number,
+  openWidth: number,
+) {
+  if (splitFrac <= 0.02) return;
+  const { leftPts, rightPts, topY, botY } = getCrackGeometry(crack, splitFrac, openWidth);
+
+  ctx.save();
+  ctx.translate(crack.x, crack.y);
   ctx.scale(BASE_SCALE, BASE_SCALE);
   ctx.globalAlpha = alpha;
 
-  const openClamped = clamp(openProgress, 0, 1);
+  // Dark void inside the torn wall
+  if (openWidth > 1.5) {
+    ctx.beginPath();
+    ctx.moveTo(leftPts[0].x, leftPts[0].y);
+    for (let i = 1; i < leftPts.length; i++) {
+      ctx.lineTo(leftPts[i].x, leftPts[i].y);
+    }
+    for (let i = rightPts.length - 1; i >= 0; i--) {
+      ctx.lineTo(rightPts[i].x, rightPts[i].y);
+    }
+    ctx.closePath();
 
-  const interiorAlpha = (0.4 + openClamped * 0.24) * alpha;
-  const grad = ctx.createLinearGradient(0, DOOR_TOP_Y, 0, DOOR_BOT_Y);
-  grad.addColorStop(0, `rgba(1, 56, 63, ${interiorAlpha})`);
-  grad.addColorStop(0.55, `rgba(4, 92, 102, ${interiorAlpha * 0.88})`);
-  grad.addColorStop(1, `rgba(1, 56, 63, ${interiorAlpha * 0.72})`);
-  ctx.fillStyle = grad;
-  ctx.fillRect(-DOOR_HALF_W, DOOR_TOP_Y, DOOR_HALF_W * 2, DOOR_BOT_Y - DOOR_TOP_Y);
+    const grad = ctx.createLinearGradient(0, topY, 0, botY);
+    grad.addColorStop(0, 'rgba(1, 44, 52, 0.92)');
+    grad.addColorStop(0.5, 'rgba(2, 66, 76, 0.86)');
+    grad.addColorStop(1, 'rgba(1, 40, 48, 0.94)');
+    ctx.fillStyle = grad;
+    ctx.fill();
 
-  if (openClamped > 0.04) {
-    const spillGrad = ctx.createRadialGradient(
-      0,
-      (DOOR_TOP_Y + DOOR_BOT_Y) * 0.44,
-      8,
-      0,
-      (DOOR_TOP_Y + DOOR_BOT_Y) * 0.44,
-      78,
-    );
-    spillGrad.addColorStop(0, `rgba(255, 255, 255, ${0.3 * openClamped})`);
-    spillGrad.addColorStop(0.55, `rgba(194, 250, 244, ${0.14 * openClamped})`);
-    spillGrad.addColorStop(1, 'rgba(194, 250, 244, 0)');
-    ctx.fillStyle = spillGrad;
-    ctx.fillRect(-DOOR_HALF_W, DOOR_TOP_Y, DOOR_HALF_W * 2, DOOR_BOT_Y - DOOR_TOP_Y);
+    // Soft bright glow spilling just inside the crack mouth
+    const glowGrad = ctx.createRadialGradient(0, 6, 4, 0, 6, Math.max(24, openWidth * 1.1));
+    glowGrad.addColorStop(0, 'rgba(194, 250, 244, 0.28)');
+    glowGrad.addColorStop(1, 'rgba(194, 250, 244, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.fill();
   }
 
+  // Secondary radiating hairline fractures on the wall around the crack
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.shadowColor = 'rgba(1, 56, 63, 0.58)';
-  ctx.shadowBlur = 4;
-
-  // Raised doorstep threshold bar
-  ctx.lineWidth = 5.4;
-  drawSketchLine(ctx, -DOOR_HALF_W - 10, DOOR_BOT_Y, DOOR_HALF_W + 10, DOOR_BOT_Y, boil, 41.2);
-  ctx.lineWidth = 3.2;
-  drawSketchLine(ctx, -DOOR_HALF_W - 7, DOOR_BOT_Y + 6, DOOR_HALF_W + 7, DOOR_BOT_Y + 5.5, boil, 41.8);
-
-  // Square door frame
-  ctx.lineWidth = 5.0;
-  drawSketchLine(ctx, -DOOR_HALF_W - 4, DOOR_TOP_Y, DOOR_HALF_W + 4, DOOR_TOP_Y - 0.5, boil, 42.1);
-  drawSketchLine(ctx, -DOOR_HALF_W, DOOR_TOP_Y - 4, -DOOR_HALF_W - 0.5, DOOR_BOT_Y + 2, boil, 43.3);
-  drawSketchLine(ctx, DOOR_HALF_W, DOOR_TOP_Y - 4, DOOR_HALF_W + 0.5, DOOR_BOT_Y + 2, boil, 44.5);
-
-  ctx.save();
-  ctx.lineWidth = 3.0;
-  ctx.globalAlpha *= 0.72;
-  const trim = 8;
-  drawSketchLine(ctx, -DOOR_HALF_W - trim - 2, DOOR_TOP_Y - trim, DOOR_HALF_W + trim + 2, DOOR_TOP_Y - trim - 0.5, boil, 45.1);
-  drawSketchLine(ctx, -DOOR_HALF_W - trim, DOOR_TOP_Y - trim - 2, -DOOR_HALF_W - trim - 0.5, DOOR_BOT_Y + 1, boil, 45.7);
-  drawSketchLine(ctx, DOOR_HALF_W + trim, DOOR_TOP_Y - trim - 2, DOOR_HALF_W + trim + 0.5, DOOR_BOT_Y + 1, boil, 46.3);
-  ctx.restore();
-
-  // Two square hinges
-  const hx = door.hingeSide * DOOR_HALF_W;
-  ctx.fillStyle = '#FFFFFF';
-  for (const hy of [-26, 48]) {
-    ctx.beginPath();
-    ctx.roundRect(hx - 4.5, hy - 9, 9, 18, 2);
-    ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.shadowColor = 'rgba(1, 56, 63, 0.45)';
+  ctx.shadowBlur = 3;
+  ctx.lineWidth = 2.8;
+  for (let b = 0; b < crack.branches.length; b++) {
+    const br = crack.branches[b];
+    const bProgress = clamp((splitFrac - 0.35) / 0.5, 0, 1);
+    if (bProgress <= 0.02) continue;
+    const anchorIdx = clamp(
+      Math.round(((br.y - CRACK_TOP_Y) / (CRACK_BOT_Y - CRACK_TOP_Y)) * CRACK_SEGMENTS),
+      1,
+      CRACK_SEGMENTS - 1,
+    );
+    const anchor = br.side === -1 ? leftPts[anchorIdx] : rightPts[anchorIdx];
+    const midX = anchor.x + br.side * br.len * 0.5 * bProgress;
+    const midY = anchor.y + br.dy * 0.45 * bProgress + br.kink;
+    const endX = anchor.x + br.side * br.len * bProgress;
+    const endY = anchor.y + br.dy * bProgress;
+    drawSketchLine(ctx, anchor.x, anchor.y, midX, midY, boil, 80 + b * 2);
+    drawSketchLine(ctx, midX, midY, endX, endY, boil, 81 + b * 2);
   }
 
   ctx.restore();
 }
 
-function drawDoorsPanels(
+function drawCrackEdges(
   ctx: CanvasRenderingContext2D,
-  door: DoorPortal,
+  crack: CrackPortal,
   boil: number,
   alpha: number,
-  openProgress: number,
+  splitFrac: number,
+  openWidth: number,
+  handGripAmt: number,
+  sideOnly?: -1 | 1,
 ) {
+  if (splitFrac <= 0.02) return;
+  const { leftPts, rightPts } = getCrackGeometry(crack, splitFrac, openWidth);
+
   ctx.save();
-  ctx.translate(door.x, door.y);
+  ctx.translate(crack.x, crack.y);
   ctx.scale(BASE_SCALE, BASE_SCALE);
   ctx.globalAlpha = alpha;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = '#FFFFFF';
-  ctx.fillStyle = '#FFFFFF';
-  ctx.shadowColor = 'rgba(1, 56, 63, 0.62)';
+  ctx.shadowColor = 'rgba(1, 56, 63, 0.65)';
   ctx.shadowBlur = 4;
 
-  const side = door.hingeSide;
-  const fullWidth = DOOR_HALF_W * 2;
-  const maxSwingAngle = 2.08;
-  const angle = Math.max(0, openProgress) * maxSwingAngle;
-  const inwardDir = -side;
-  const edgeOffsetX = Math.cos(angle) * fullWidth;
-  const edgeDepth = Math.sin(angle);
+  const drawLip = (pts: Point[], seedBase: number) => {
+    ctx.lineWidth = 5.2;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(
+        pts[i].x + Math.sin(seedBase + i * 2.1 + boil) * 0.7,
+        pts[i].y + Math.cos(seedBase + i * 1.7 + boil) * 0.6,
+      );
+    }
+    ctx.stroke();
 
-  const hingeX = side * DOOR_HALF_W;
-  const edgeX = hingeX + inwardDir * edgeOffsetX;
-  const perspShift = edgeDepth * 14;
-  const edgeTopY = DOOR_TOP_Y - perspShift;
-  const edgeBotY = DOOR_BOT_Y + perspShift * 0.72;
-
-  const lerpDoor = (t: number) => ({
-    x: hingeX + (edgeX - hingeX) * t,
-    tY: DOOR_TOP_Y + (edgeTopY - DOOR_TOP_Y) * t,
-    bY: DOOR_BOT_Y + (edgeBotY - DOOR_BOT_Y) * t,
-  });
-
-  ctx.save();
-  ctx.fillStyle = `rgba(3, 86, 96, ${0.76 * (1 - clamp(openProgress, 0, 1) * 0.22)})`;
-  ctx.beginPath();
-  ctx.moveTo(hingeX, DOOR_BOT_Y);
-  ctx.lineTo(hingeX, DOOR_TOP_Y);
-  ctx.lineTo(edgeX, edgeTopY);
-  ctx.lineTo(edgeX, edgeBotY);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  ctx.lineWidth = 4.8;
-  drawSketchLine(ctx, hingeX, DOOR_TOP_Y, edgeX, edgeTopY, boil, 51.1);
-  drawSketchLine(ctx, edgeX, edgeTopY, edgeX, edgeBotY, boil, 52.2);
-  drawSketchLine(ctx, edgeX, edgeBotY, hingeX, DOOR_BOT_Y, boil, 53.3);
-  drawSketchLine(ctx, hingeX, DOOR_BOT_Y, hingeX, DOOR_TOP_Y, boil, 54.4);
-
-  if (Math.abs(edgeX - hingeX) > 12) {
-    const pA = lerpDoor(0.2);
-    const pB = lerpDoor(0.8);
+    // Subtle chalky secondary rim for torn depth
     ctx.save();
-    ctx.lineWidth = 3.2;
-    ctx.globalAlpha *= 0.85;
-
-    const upTopA = pA.tY + 18;
-    const upTopB = pB.tY + 18;
-    const upBotA = pA.tY + 70;
-    const upBotB = pB.tY + 70;
-    drawSketchLine(ctx, pA.x, upTopA, pB.x, upTopB, boil, 55.0);
-    drawSketchLine(ctx, pB.x, upTopB, pB.x, upBotB, boil, 55.4);
-    drawSketchLine(ctx, pB.x, upBotB, pA.x, upBotA, boil, 55.8);
-    drawSketchLine(ctx, pA.x, upBotA, pA.x, upTopA, boil, 56.2);
-
-    const midX = (pA.x + pB.x) * 0.5;
-    drawSketchLine(ctx, midX, (upTopA + upTopB) * 0.5, midX, (upBotA + upBotB) * 0.5, boil, 56.6);
-    drawSketchLine(ctx, pA.x, (upTopA + upBotA) * 0.5, pB.x, (upTopB + upBotB) * 0.5, boil, 56.9);
-
-    const lowTopA = pA.tY + 90;
-    const lowTopB = pB.tY + 90;
-    const lowBotA = pA.bY - 20;
-    const lowBotB = pB.bY - 20;
-    drawSketchLine(ctx, pA.x, lowTopA, pB.x, lowTopB, boil, 57.3);
-    drawSketchLine(ctx, pB.x, lowTopB, pB.x, lowBotB, boil, 57.7);
-    drawSketchLine(ctx, pB.x, lowBotB, pA.x, lowBotA, boil, 58.1);
-    drawSketchLine(ctx, pA.x, lowBotA, pA.x, lowTopA, boil, 58.5);
+    ctx.lineWidth = 2.6;
+    ctx.globalAlpha *= 0.6;
+    const outward = seedBase < 50 ? -5.5 : 5.5;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x + outward * 0.3, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) {
+      ctx.lineTo(pts[i].x + outward, pts[i].y + 1);
+    }
+    ctx.lineTo(pts[pts.length - 1].x + outward * 0.3, pts[pts.length - 1].y);
+    ctx.stroke();
     ctx.restore();
+  };
+
+  if (sideOnly === -1 || sideOnly === undefined) drawLip(leftPts, 40);
+  if (sideOnly === 1 || sideOnly === undefined) drawLip(rightPts, 60);
+
+  // Small jagged threshold highlight at the bottom where the robot trips
+  if (sideOnly === undefined && splitFrac > 0.7) {
+    ctx.lineWidth = 4.6;
+    const botL = leftPts[leftPts.length - 1];
+    const botR = rightPts[rightPts.length - 1];
+    drawSketchLine(ctx, botL.x - 10, botL.y + 1, botR.x + 10, botR.y + 1, boil, 95.3);
   }
 
-  const knob = lerpDoor(0.84);
-  const knobY = knob.tY + (knob.bY - knob.tY) * 0.55;
-  const knobScaleX = Math.max(0.45, Math.abs(Math.cos(angle * 0.6)));
-  ctx.save();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.strokeStyle = 'rgba(1, 56, 63, 0.45)';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.ellipse(knob.x, knobY, 6.8 * knobScaleX, 6.8, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
+  // Peeking robot hands gripping the torn edges to pry the wall open
+  if (handGripAmt > 0.04) {
+    const midIdx = Math.floor(CRACK_SEGMENTS * 0.52);
+    if (sideOnly === -1 || sideOnly === undefined) {
+      const lp = leftPts[midIdx];
+      drawPryingHand(ctx, lp.x, lp.y - 2, -1, handGripAmt, boil);
+    }
+    if (sideOnly === 1 || sideOnly === undefined) {
+      const rp = rightPts[midIdx];
+      drawPryingHand(ctx, rp.x, rp.y + 4, 1, handGripAmt, boil);
+    }
+  }
 
   ctx.restore();
 }
@@ -860,11 +1004,39 @@ export function AIAgentOverlay() {
     let rings: ShockRing[] = [];
     let subBursts: SubBurst[] = [];
     let trail: TrailDot[] = [];
-    let doors: DoorPortal[] = [];
+    let dustPuffs: DustPuff[] = [];
+    let cracks: CrackPortal[] = [];
 
-    const pickDoorHinge = (spawnX: number): -1 | 1 => {
-      if (spawnX < width * 0.28) return -1;
-      if (spawnX > width * 0.72) return 1;
+    const spawnDustPuffCluster = (
+      cx: number,
+      cy: number,
+      count: number,
+      vxMin: number,
+      vxMax: number,
+      vyMin: number,
+      vyMax: number,
+      rMin = 2.4,
+      rMax = 4.6,
+      alpha = 0.52,
+    ) => {
+      for (let i = 0; i < count; i++) {
+        dustPuffs.push({
+          x: cx + rand(-3, 3),
+          y: cy + rand(-2, 2),
+          vx: rand(vxMin, vxMax),
+          vy: rand(vyMin, vyMax),
+          r: rand(rMin, rMax),
+          grow: rand(7, 13),
+          life: 0,
+          maxLife: rand(0.42, 0.78),
+          alpha: alpha * rand(0.75, 1.05),
+        });
+      }
+    };
+
+    const pickExitDir = (spawnX: number): -1 | 1 => {
+      if (spawnX < width * 0.28) return 1;
+      if (spawnX > width * 0.72) return -1;
       return Math.random() < 0.5 ? -1 : 1;
     };
 
@@ -888,7 +1060,9 @@ export function AIAgentOverlay() {
       shakeSparkTimer: 0,
       tripSnagSparked: false,
       tripImpactSparked: false,
-      door: null,
+      brushPuffStep: -1,
+      squeezePopped: false,
+      crack: null,
       explosionCenter: null,
       isExplosionLeader: false,
     });
@@ -916,16 +1090,9 @@ export function AIAgentOverlay() {
       }
 
       const spawnPos = pickLongWaypoint(width, height, other?.pos, 0.42);
-      const hingeSide = pickDoorHinge(spawnPos.x);
-      const door: DoorPortal = {
-        x: spawnPos.x,
-        y: spawnPos.y,
-        age: 0,
-        lifetime: DOOR_LIFETIME,
-        sparkleSpawned: false,
-        hingeSide,
-      };
-      doors.push(door);
+      const exitDir = pickExitDir(spawnPos.x);
+      const crack = createCrackPortal(spawnPos.x, spawnPos.y, exitDir);
+      cracks.push(crack);
 
       agent.phase = 'spawn';
       agent.phaseTime = 0;
@@ -934,7 +1101,7 @@ export function AIAgentOverlay() {
       agent.pos = spawnPos;
       agent.target = pickLongWaypoint(width, height, spawnPos);
       agent.vel = { x: 0, y: 0 };
-      agent.facing = -hingeSide;
+      agent.facing = exitDir;
       agent.scale = 0;
       agent.antennaLag = 0;
       agent.walkPhase = 0;
@@ -945,7 +1112,9 @@ export function AIAgentOverlay() {
       agent.shakeSparkTimer = 0;
       agent.tripSnagSparked = false;
       agent.tripImpactSparked = false;
-      agent.door = door;
+      agent.brushPuffStep = -1;
+      agent.squeezePopped = false;
+      agent.crack = crack;
       agent.explosionCenter = null;
       agent.isExplosionLeader = false;
     };
@@ -1048,25 +1217,48 @@ export function AIAgentOverlay() {
       }
     };
 
-    const isCollidable = (a: Agent) =>
-      a.phase === 'run' || a.phase === 'shrug' || (a.phase === 'spawn' && a.phaseTime >= 2.06);
+    const isCollidable = (a: Agent) => a.phase === 'run' || a.phase === 'shrug';
 
-    const getDoorState = (d: DoorPortal) => {
-      const fadeIn = clamp(d.age / 0.28, 0, 1);
+    const getCrackState = (c: CrackPortal) => {
+      const t = c.age;
+      const splitFrac =
+        t < CRACK_SPLIT_END ? 1 - Math.pow(1 - clamp(t / CRACK_SPLIT_END, 0, 1), 2.4) : 1;
+
+      let openWidth = 0;
+      let handGripAmt = 0;
+      if (t < CRACK_SPLIT_END) {
+        openWidth = 10 * splitFrac;
+      } else if (t < CRACK_PRY_END) {
+        // Two straining tugs prying the crack wide open
+        const u = (t - CRACK_SPLIT_END) / (CRACK_PRY_END - CRACK_SPLIT_END);
+        if (u < 0.42) {
+          const p = u / 0.42;
+          openWidth = 10 + 28 * (1 - Math.pow(1 - p, 2));
+        } else if (u < 0.58) {
+          const p = (u - 0.42) / 0.16;
+          openWidth = 38 - 7 * Math.sin(p * Math.PI);
+        } else {
+          const p = (u - 0.58) / 0.42;
+          openWidth = 36 + 34 * (1 - Math.pow(1 - p, 2.2));
+        }
+        handGripAmt = clamp(u * 6, 0, 1) * (1 - clamp((u - 0.82) / 0.18, 0, 1));
+      } else if (t < ROBOT_SQUEEZE_END) {
+        // Bulge & flex as robot struggles through
+        const u = (t - CRACK_PRY_END) / (ROBOT_SQUEEZE_END - CRACK_PRY_END);
+        openWidth = 68 + Math.sin(u * Math.PI) * 14 + Math.sin(u * Math.PI * 5) * 3;
+      } else {
+        // Relax gently while staying visibly cracked as the robot dusts off & walks away
+        const u = clamp((t - ROBOT_SQUEEZE_END) / (c.lifetime - ROBOT_SQUEEZE_END), 0, 1);
+        openWidth = 66 - u * 22;
+      }
+
       const fadeOut =
-        d.age <= DOOR_FADE_START
+        t <= CRACK_FADE_START
           ? 1
-          : 1 - clamp((d.age - DOOR_FADE_START) / (d.lifetime - DOOR_FADE_START), 0, 1);
-      const alpha = fadeIn * Math.pow(fadeOut, 1.35);
-      const rawOpen = clamp((d.age - DOOR_OPEN_START) / (DOOR_OPEN_END - DOOR_OPEN_START), 0, 1);
-      const c1 = 1.5;
-      const c3 = c1 + 1;
-      const openProgress = clamp(
-        1 + c3 * Math.pow(rawOpen - 1, 3) + c1 * Math.pow(rawOpen - 1, 2),
-        0,
-        1.12,
-      );
-      return { alpha, openProgress };
+          : 1 - clamp((t - CRACK_FADE_START) / (c.lifetime - CRACK_FADE_START), 0, 1);
+      const alpha = clamp(t / 0.08, 0, 1) * Math.pow(fadeOut, 1.35);
+
+      return { alpha, splitFrac, openWidth, handGripAmt };
     };
 
     const tick = (now: number) => {
@@ -1077,36 +1269,46 @@ export function AIAgentOverlay() {
       const boil = Math.floor(elapsed * 8.5);
       ctx.clearRect(0, 0, width, height);
 
-      // Update doorway portals
-      for (let i = doors.length - 1; i >= 0; i--) {
-        const d = doors[i];
-        d.age += dt;
-        if (!d.sparkleSpawned && d.age >= DOOR_OPEN_START) {
-          d.sparkleSpawned = true;
-          for (let s = 0; s < 8; s++) {
-            const sy = d.y + rand(-14, 19);
+      // Update wall cracks & tear particles
+      for (let i = cracks.length - 1; i >= 0; i--) {
+        const c = cracks[i];
+        c.age += dt;
+        if (!c.splitSparked && c.age >= 0.06) {
+          c.splitSparked = true;
+          for (let s = 0; s < 10; s++) {
+            const sy = c.y + rand(-18, 22);
             sparks.push({
-              x: d.x + rand(-2, 2),
+              x: c.x + rand(-2, 2),
               y: sy,
-              vx: rand(-35, 35),
-              vy: rand(-30, 8),
+              vx: rand(-48, 48),
+              vy: rand(-40, 12),
               life: 0,
-              maxLife: rand(0.4, 0.78),
-              size: rand(0.8, 1.5),
+              maxLife: rand(0.32, 0.62),
+              size: rand(0.9, 1.6),
               color: SPARK_COLORS[Math.floor(Math.random() * SPARK_COLORS.length)],
-              history: [{ x: d.x, y: sy }],
-              gravity: 48,
-              drag: 0.94,
+              history: [{ x: c.x, y: sy }],
+              gravity: 95,
+              drag: 0.92,
               twinkleSeed: Math.random() * 100,
               kind: 'glow',
             });
           }
+          spawnDustPuffCluster(c.x, c.y + 4, 4, -22, 22, -16, 6, 2.2, 3.8, 0.44);
         }
-        if (d.age >= d.lifetime) {
+        if (!c.prySpark1 && c.age >= CRACK_SPLIT_END + 0.1) {
+          c.prySpark1 = true;
+          spawnDustPuffCluster(c.x, c.y + 2, 3, -30, 30, -14, 4, 2.0, 3.6, 0.4);
+        }
+        if (!c.prySpark2 && c.age >= CRACK_SPLIT_END + 0.26) {
+          c.prySpark2 = true;
+          spawnDustPuffCluster(c.x - 8, c.y + 2, 3, -38, -8, -18, 2, 2.2, 4.0, 0.45);
+          spawnDustPuffCluster(c.x + 8, c.y + 2, 3, 8, 38, -18, 2, 2.2, 4.0, 0.45);
+        }
+        if (c.age >= c.lifetime) {
           for (const a of agents) {
-            if (a.door === d) a.door = null;
+            if (a.crack === c) a.crack = null;
           }
-          doors.splice(i, 1);
+          cracks.splice(i, 1);
         }
       }
 
@@ -1135,8 +1337,8 @@ export function AIAgentOverlay() {
             b.phaseTime = 0;
             a.phaseDuration = shakeDur;
             b.phaseDuration = shakeDur;
-            a.door = null;
-            b.door = null;
+            a.crack = null;
+            b.crack = null;
             a.explosionCenter = { x: midX, y: midY };
             b.explosionCenter = { x: midX, y: midY };
             a.isExplosionLeader = true;
@@ -1149,7 +1351,7 @@ export function AIAgentOverlay() {
         }
       }
 
-      // Render data for each agent so doors can layer correctly behind/in front of their emerging robot
+      // Render data for each agent so cracks layer naturally around their emerging robot
       interface AgentRender {
         agent: Agent;
         renderX: number;
@@ -1164,11 +1366,12 @@ export function AIAgentOverlay() {
         brushTime: number;
         proneAmt: number;
         shrugAmt: number;
-        emergingDoor: DoorPortal | null;
+        squeezeAmt: number;
+        clipBehindCrack: boolean;
+        emergingCrack: CrackPortal | null;
       }
 
       const renders: AgentRender[] = [];
-      const emergingDoors = new Set<DoorPortal>();
 
       for (const agent of agents) {
         agent.phaseTime += dt;
@@ -1186,206 +1389,255 @@ export function AIAgentOverlay() {
         let brushTime = 0;
         let proneAmt = 0;
         let shrugAmt = 0;
-        let emergingDoor: DoorPortal | null = null;
+        let squeezeAmt = 0;
+        let clipBehindCrack = false;
+        let emergingCrack: CrackPortal | null = null;
 
         if (agent.phase === 'waiting' || agent.phase === 'pause') {
           if (agent.phaseTime >= agent.phaseDuration) {
             spawnAgent(agent);
           }
         } else if (agent.phase === 'spawn') {
-          const door = agent.door;
-          if (agent.phaseTime >= ROBOT_EMERGE_START) {
+          const crack = agent.crack;
+          if (agent.phaseTime >= CRACK_PRY_END) {
             drawAgent = true;
-            emergingDoor = door;
-            if (door) emergingDoors.add(door);
+            emergingCrack = crack;
             const t = agent.phaseTime;
             const ms = MOTION_SCALE;
 
-            const tStepEnd = 0.45;
-            const tSnagEnd = 0.54;
-            const tBalanceEnd = 0.96;
-            const tFallEnd = 1.14;
-            const tDownEnd = 1.50;
-            const tStandEnd = 2.06;
-            const tBrushEnd = ROBOT_EMERGE_END;
+            if (t < ROBOT_SQUEEZE_END) {
+              // Struggle and squeeze through the torn crack opening
+              const u = clamp((t - CRACK_PRY_END) / (ROBOT_SQUEEZE_END - CRACK_PRY_END), 0, 1);
+              // Push-pause-push struggle curve before popping out at u > 0.72
+              const pushProgress =
+                u < 0.35
+                  ? (u / 0.35) * 0.28
+                  : u < 0.52
+                    ? 0.28 + Math.sin(((u - 0.35) / 0.17) * Math.PI) * 0.05
+                    : u < 0.78
+                      ? 0.28 + ((u - 0.52) / 0.26) * 0.32
+                      : 0.6 + Math.pow((u - 0.78) / 0.22, 0.7) * 0.4;
 
-            if (t < tStepEnd) {
-              // 2x fast sprint burst out of the doorway
-              const u = clamp((t - ROBOT_EMERGE_START) / (tStepEnd - ROBOT_EMERGE_START), 0, 1);
-              const enterEase = clamp(u * 3.4, 0, 1);
-              agent.scale = 0.8 + 0.2 * (1 - Math.pow(1 - enterEase, 2));
-              agentAlpha = clamp(u * 4.5, 0, 1);
-              agent.walkAmt = 1.25;
-              agent.walkPhase += dt * 52;
-              const hop = Math.abs(Math.sin(agent.walkPhase)) * 5.6 * ms;
-              renderX = agent.pos.x + agent.facing * (u * 38 * ms);
-              renderY = agent.pos.y - (1 - enterEase) * 3 * ms - hop;
-              rotation = agent.facing * 0.27;
-              agent.antennaLag = -agent.facing * 14;
+              const shimmy = (1 - Math.pow(u, 2)) * Math.sin(u * Math.PI * 6);
+              agent.scale = 0.86 + 0.14 * clamp(pushProgress * 1.15, 0, 1);
+              agentAlpha = clamp(u * 6, 0, 1);
+              squeezeAmt = u < 0.82 ? clamp(1 - (u - 0.65) * 4, 0.3, 1) : (1 - (u - 0.82) / 0.18) * 0.3;
+              clipBehindCrack = u < 0.88;
+
+              // Squished slightly horizontally while squeezing through the narrow crack
+              const pop = u > 0.78 ? Math.sin(((u - 0.78) / 0.22) * Math.PI) * 0.13 : 0;
+              squashX = 0.8 + 0.2 * pushProgress + pop;
+              squashY = 1.12 - 0.12 * pushProgress - pop * 0.7;
+
+              agent.walkAmt = 0.78;
+              agent.walkPhase += dt * 16;
+              renderX = agent.pos.x + agent.facing * (-10 + pushProgress * 44) * ms;
+              renderY = agent.pos.y - Math.abs(Math.sin(u * Math.PI * 4)) * 2.8 * ms;
+              rotation = agent.facing * (0.08 + shimmy * 0.15);
+              agent.antennaLag = -agent.facing * (8 + shimmy * 7);
 
               agent.trailTimer += dt;
-              if (agent.trailTimer > 0.028) {
+              if (agent.trailTimer > 0.14 && u > 0.12 && u < 0.85) {
                 agent.trailTimer = 0;
-                trail.push({
-                  x: renderX - agent.facing * rand(2, 6),
-                  y: agent.pos.y + 44 * ms + rand(-2, 1),
-                  life: 0,
-                  maxLife: rand(0.24, 0.38),
-                  r: rand(0.9, 1.8),
-                });
+                spawnDustPuffCluster(
+                  agent.pos.x + agent.facing * 4 * ms,
+                  agent.pos.y + rand(-6, 12),
+                  2,
+                  agent.facing * 6,
+                  agent.facing * 24,
+                  -14,
+                  4,
+                  1.9,
+                  3.2,
+                  0.38,
+                );
               }
-            } else if (t < tSnagEnd) {
+              if (u > 0.8 && !agent.squeezePopped) {
+                agent.squeezePopped = true;
+                spawnDustPuffCluster(
+                  agent.pos.x + agent.facing * 12 * ms,
+                  agent.pos.y + 6,
+                  4,
+                  agent.facing * 10,
+                  agent.facing * 38,
+                  -22,
+                  6,
+                  2.2,
+                  3.8,
+                  0.45,
+                );
+              }
+            } else if (t < TRIP_SNAG_END) {
+              // Foot snags on the jagged bottom crack threshold!
               if (!agent.tripSnagSparked) {
                 agent.tripSnagSparked = true;
+                const snagX = agent.pos.x + agent.facing * 28 * ms;
+                const snagY = agent.pos.y + 46 * ms;
+                spawnDustPuffCluster(snagX, snagY, 3, -18, 18, -20, -2, 2.0, 3.4, 0.48);
                 for (let s = 0; s < 5; s++) {
                   sparks.push({
-                    x: agent.pos.x + agent.facing * 34 * ms,
-                    y: agent.pos.y + 47 * ms,
-                    vx: rand(-35, 35) - agent.facing * 18,
-                    vy: rand(-55, -14),
+                    x: snagX,
+                    y: snagY,
+                    vx: rand(-34, 34) - agent.facing * 16,
+                    vy: rand(-52, -16),
                     life: 0,
-                    maxLife: rand(0.25, 0.44),
-                    size: rand(0.8, 1.5),
+                    maxLife: rand(0.24, 0.42),
+                    size: rand(0.8, 1.4),
                     color: '#FFFFFF',
-                    history: [{ x: agent.pos.x + agent.facing * 34 * ms, y: agent.pos.y + 47 * ms }],
-                    gravity: 165,
+                    history: [{ x: snagX, y: snagY }],
+                    gravity: 160,
                     drag: 0.93,
                     twinkleSeed: Math.random() * 100,
                     kind: 'spark',
                   });
                 }
               }
-              const u = clamp((t - tStepEnd) / (tSnagEnd - tStepEnd), 0, 1);
+              const u = clamp((t - ROBOT_SQUEEZE_END) / (TRIP_SNAG_END - ROBOT_SQUEEZE_END), 0, 1);
               agent.scale = 1;
-              tripFactor = clamp(u * 1.2, 0, 0.9);
-              agent.walkAmt = 0.35 * (1 - u);
-              renderX = agent.pos.x + agent.facing * (38 + u * 10) * ms;
-              renderY = agent.pos.y + (-Math.sin(u * Math.PI) * 6 + u * 3) * ms;
-              rotation = agent.facing * (0.22 + u * 0.34);
-              agent.antennaLag = -agent.facing * 12 * u;
-            } else if (t < tBalanceEnd) {
-              const u = clamp((t - tSnagEnd) / (tBalanceEnd - tSnagEnd), 0, 1);
-              const wobble =
-                u < 0.35
-                  ? 0.48 - Math.sin((u / 0.35) * Math.PI * 0.5) * 0.88
-                  : u < 0.72
-                    ? -0.4 + Math.sin(((u - 0.35) / 0.37) * Math.PI * 0.5) * 0.98
-                    : 0.58 - Math.sin(((u - 0.72) / 0.28) * Math.PI * 0.5) * 0.28;
-              const hop = Math.abs(Math.sin(u * Math.PI * 3)) * 5.5 * ms;
+              tripFactor = clamp(u * 1.15, 0, 0.92);
+              agent.walkAmt = 0.55;
+              agent.walkPhase += dt * 24;
+              renderX = agent.pos.x + agent.facing * (34 + u * 12) * ms;
+              renderY = agent.pos.y + (-Math.sin(u * Math.PI) * 5 + u * 2) * ms;
+              rotation = agent.facing * (0.14 + u * 0.42);
+              agent.antennaLag = -agent.facing * 13 * u;
+            } else if (t < BALANCE_END) {
+              // Teeters forward & backward, frantically shuffling feet while barely keeping balance
+              const u = clamp((t - TRIP_SNAG_END) / (BALANCE_END - TRIP_SNAG_END), 0, 1);
+              let wobble = 0;
+              if (u < 0.22) {
+                // Big forward pitch
+                wobble = 0.56 - Math.sin((u / 0.22) * Math.PI * 0.5) * 0.08;
+              } else if (u < 0.46) {
+                // Over-corrects leaning backward!
+                wobble = 0.48 - Math.sin(((u - 0.22) / 0.24) * Math.PI * 0.5) * 1.0;
+              } else if (u < 0.70) {
+                // Lunges forward again!
+                wobble = -0.52 + Math.sin(((u - 0.46) / 0.24) * Math.PI * 0.5) * 1.12;
+              } else if (u < 0.88) {
+                // Nearly catches it tilting back one last time
+                wobble = 0.6 - Math.sin(((u - 0.70) / 0.18) * Math.PI * 0.5) * 0.88;
+              } else {
+                // Tips past the point of no return forward
+                wobble = -0.28 + ((u - 0.88) / 0.12) * 0.68;
+              }
+              const hop = Math.abs(Math.sin(u * Math.PI * 7)) * 3.8 * ms;
               agent.scale = 1;
-              tripFactor = 0.82 + 0.18 * Math.sin(u * Math.PI * 4);
-              agent.walkAmt = 0.65;
-              agent.walkPhase += dt * 18;
-              renderX = agent.pos.x + agent.facing * (48 + u * 12 + Math.sin(u * Math.PI * 2.5) * 3) * ms;
-              renderY = agent.pos.y + 3 * ms - hop;
+              tripFactor = 0.9 + 0.1 * Math.sin(u * Math.PI * 6);
+              agent.walkAmt = 1.12;
+              agent.walkPhase += dt * 44;
+              renderX =
+                agent.pos.x +
+                agent.facing * (46 + u * 16 + Math.sin(u * Math.PI * 4) * 5) * ms;
+              renderY = agent.pos.y + 2 * ms - hop;
               rotation = agent.facing * wobble;
-              agent.antennaLag = Math.sin(u * Math.PI * 5) * 11;
-            } else if (t < tFallEnd) {
-              // Fast head-first cartoon faceplant
-              const u = clamp((t - tBalanceEnd) / (tFallEnd - tBalanceEnd), 0, 1);
-              const fallEase = Math.pow(u, 1.95);
-              agent.scale = 1;
-              tripFactor = 1 - fallEase * 0.72;
-              proneAmt = clamp((u - 0.25) / 0.75, 0, 1);
-              agent.walkAmt = 0;
-              renderX = agent.pos.x + agent.facing * (60 + fallEase * 14) * ms;
-              renderY = agent.pos.y + (3 + fallEase * 35) * ms;
-              rotation = agent.facing * (0.3 + fallEase * (1.72 - 0.3));
-              agent.antennaLag = -agent.facing * 13 * (1 - u);
-              if (u > 0.85 && !agent.tripImpactSparked) {
-                agent.tripImpactSparked = true;
-                const faceX = agent.pos.x + agent.facing * 88 * ms;
-                for (let s = 0; s < 8; s++) {
-                  trail.push({
-                    x: faceX + rand(-7, 9),
-                    y: agent.pos.y + 45 * ms + rand(-3, 2),
-                    life: 0,
-                    maxLife: rand(0.36, 0.65),
-                    r: rand(1.1, 2.3),
-                  });
-                }
-                for (let s = 0; s < 5; s++) {
-                  sparks.push({
-                    x: faceX + rand(-2, 2),
-                    y: agent.pos.y + 40 * ms,
-                    vx: rand(-38, 38),
-                    vy: rand(-68, -24),
-                    life: 0,
-                    maxLife: rand(0.3, 0.56),
-                    size: rand(0.9, 1.6),
-                    color: '#FFFFFF',
-                    history: [{ x: faceX, y: agent.pos.y + 40 * ms }],
-                    gravity: 145,
-                    drag: 0.93,
-                    twinkleSeed: Math.random() * 100,
-                    kind: 'spark',
-                  });
-                }
-                rings.push({
-                  x: faceX,
-                  y: agent.pos.y + 45 * ms,
-                  radius: 2,
-                  maxRadius: 15,
+              agent.antennaLag = Math.sin(u * Math.PI * 8) * 12;
+
+              agent.trailTimer += dt;
+              if (agent.trailTimer > 0.1) {
+                agent.trailTimer = 0;
+                trail.push({
+                  x: renderX + rand(-5, 5),
+                  y: agent.pos.y + 46 * ms,
                   life: 0,
-                  maxLife: 0.32,
+                  maxLife: rand(0.24, 0.36),
+                  r: rand(0.8, 1.4),
                 });
               }
-            } else if (t < tDownEnd) {
-              const u = clamp((t - tFallEnd) / (tDownEnd - tFallEnd), 0, 1);
-              const flop = Math.exp(-u * 6.5) * Math.sin(u * Math.PI * 3.5);
+            } else if (t < FALL_END) {
+              // Fast head-first faceplant straight onto the ground
+              const u = clamp((t - BALANCE_END) / (FALL_END - BALANCE_END), 0, 1);
+              const fallEase = Math.pow(u, 1.9);
               agent.scale = 1;
-              tripFactor = 0.2 * (1 - u);
-              proneAmt = 1 - u * 0.15;
+              tripFactor = 1 - fallEase * 0.75;
+              proneAmt = clamp((u - 0.25) / 0.75, 0, 1);
               agent.walkAmt = 0;
-              renderX = agent.pos.x + agent.facing * 74 * ms;
-              renderY = agent.pos.y + (38 - Math.max(0, flop * 3.2)) * ms;
-              squashX = 1 - Math.abs(flop) * 0.12;
-              squashY = 1 + Math.abs(flop) * 0.14;
-              rotation = agent.facing * (1.72 - u * 0.15);
-              agent.antennaLag = Math.sin(elapsed * 28) * 5 * (1 - u);
-            } else if (t < tStandEnd) {
-              const u = clamp((t - tDownEnd) / (tStandEnd - tDownEnd), 0, 1);
+              renderX = agent.pos.x + agent.facing * (62 + fallEase * 14) * ms;
+              renderY = agent.pos.y + (2 + fallEase * 36) * ms;
+              rotation = agent.facing * (0.4 + fallEase * (1.72 - 0.4));
+              agent.antennaLag = -agent.facing * 13 * (1 - u);
+              if (u > 0.84 && !agent.tripImpactSparked) {
+                agent.tripImpactSparked = true;
+                const faceX = agent.pos.x + agent.facing * 90 * ms;
+                const floorY = agent.pos.y + 45 * ms;
+                // Small soft cartoon dust puff on faceplant
+                spawnDustPuffCluster(faceX, floorY, 6, -34, 34, -22, -2, 2.8, 5.2, 0.58);
+                rings.push({
+                  x: faceX,
+                  y: floorY,
+                  radius: 2,
+                  maxRadius: 13,
+                  life: 0,
+                  maxLife: 0.28,
+                });
+              }
+            } else if (t < DAZED_END) {
+              // Quick dazed pause flat on face with X X eyes and orbiting dots
+              const u = clamp((t - FALL_END) / (DAZED_END - FALL_END), 0, 1);
+              const flop = Math.exp(-u * 7.0) * Math.sin(u * Math.PI * 3.5);
+              agent.scale = 1;
+              tripFactor = 0.12 * (1 - u);
+              proneAmt = 1 - u * 0.08;
+              agent.walkAmt = 0;
+              renderX = agent.pos.x + agent.facing * 76 * ms;
+              renderY = agent.pos.y + (38 - Math.max(0, flop * 2.8)) * ms;
+              squashX = 1 - Math.abs(flop) * 0.1;
+              squashY = 1 + Math.abs(flop) * 0.12;
+              rotation = agent.facing * (1.72 - u * 0.12);
+              agent.antennaLag = Math.sin(elapsed * 26) * 4.5 * (1 - u);
+            } else if (t < STAND_END) {
+              // Pushes back up to standing
+              const u = clamp((t - DAZED_END) / (STAND_END - DAZED_END), 0, 1);
               const riseEase = 1 - Math.pow(1 - u, 2.2);
               agent.scale = 1;
               tripFactor = 0;
-              proneAmt = (1 - clamp(u * 1.45, 0, 1)) * 0.85;
-              agent.walkAmt = u * 0.18;
+              proneAmt = (1 - clamp(u * 1.45, 0, 1)) * 0.9;
+              agent.walkAmt = u * 0.15;
               agent.walkPhase += dt * 4;
-              renderX = agent.pos.x + agent.facing * 74 * ms;
+              renderX = agent.pos.x + agent.facing * 76 * ms;
               renderY = agent.pos.y + 38 * ms * (1 - riseEase);
-              rotation = agent.facing * 1.57 * (1 - riseEase);
+              rotation = agent.facing * 1.6 * (1 - riseEase);
               agent.antennaLag = Math.sin(u * Math.PI * 2) * 3 * (1 - u);
             } else {
-              const u = clamp((t - tStandEnd) / (tBrushEnd - tStandEnd), 0, 1);
+              // Alternates sweeping both hands across chest to brush off puffs of dust
+              const u = clamp((t - STAND_END) / (ROBOT_EMERGE_END - STAND_END), 0, 1);
               agent.scale = 1;
               agent.walkAmt = 0;
-              brushAmt = Math.sin(Math.min(1, u * 1.15) * Math.PI) * 0.25 + (u > 0.08 && u < 0.92 ? 0.75 : 0);
-              brushAmt = clamp(brushAmt, 0, 1);
+              const fadeEdge = clamp(u * 10, 0, 1) * clamp((1 - u) * 10, 0, 1);
+              brushAmt = fadeEdge;
               brushTime = u;
-              renderX = agent.pos.x + agent.facing * 74 * ms;
-              renderY = agent.pos.y + Math.sin(u * Math.PI * 4) * 0.5;
-              rotation = (u < 0.5 ? 0.06 : -0.06) * brushAmt;
-              agent.antennaLag = Math.sin(u * Math.PI * 4) * 2.5 * brushAmt;
+              renderX = agent.pos.x + agent.facing * 76 * ms;
+              renderY = agent.pos.y + Math.sin(u * Math.PI * 8) * 0.6;
+              const step = Math.min(3, Math.floor(u * 4));
+              const swayDir = step % 2 === 0 ? 1 : -1;
+              rotation = swayDir * 0.065 * brushAmt * Math.sin((u * 4 - step) * Math.PI);
+              agent.antennaLag = swayDir * 3.0 * brushAmt;
 
-              agent.trailTimer += dt;
-              if (agent.trailTimer > 0.1 && u > 0.1 && u < 0.9) {
-                agent.trailTimer = 0;
-                const sideDir = u < 0.5 ? 1 : -1;
-                trail.push({
-                  x: renderX + rand(-5, 5) + sideDir * 2,
-                  y: renderY + rand(3, 11),
-                  life: 0,
-                  maxLife: rand(0.3, 0.48),
-                  r: rand(0.7, 1.4),
-                });
+              // Emit a cute puff of dust on each alternating swipe across the chest
+              const localU = u * 4 - step;
+              if (localU > 0.35 && agent.brushPuffStep < step) {
+                agent.brushPuffStep = step;
+                const puffDir = step % 2 === 0 ? 1 : -1;
+                spawnDustPuffCluster(
+                  renderX + puffDir * 4,
+                  renderY + 8,
+                  4,
+                  puffDir * 10,
+                  puffDir * 36,
+                  -16,
+                  4,
+                  2.4,
+                  4.2,
+                  0.52,
+                );
               }
             }
           }
           if (agent.phaseTime >= agent.phaseDuration) {
-            agent.pos.x += agent.facing * 74 * MOTION_SCALE;
+            agent.pos.x += agent.facing * 76 * MOTION_SCALE;
             agent.scale = 1;
             agent.trailTimer = 0;
-            agent.door = null;
+            agent.crack = null;
             agent.phase = 'run';
             agent.phaseTime = 0;
           }
@@ -1551,7 +1803,9 @@ export function AIAgentOverlay() {
             brushTime,
             proneAmt,
             shrugAmt,
-            emergingDoor,
+            squeezeAmt,
+            clipBehindCrack,
+            emergingCrack,
           });
         }
       }
@@ -1617,24 +1871,78 @@ export function AIAgentOverlay() {
         ctx.restore();
       }
 
-      // Door backdrops behind robots
-      for (const d of doors) {
-        const { alpha, openProgress } = getDoorState(d);
-        if (alpha > 0.01) drawDoorsBackground(ctx, d, boil, alpha, openProgress);
+      // Draw soft dust puffs (tear, faceplant, chest-brushing)
+      for (let i = dustPuffs.length - 1; i >= 0; i--) {
+        const dp = dustPuffs[i];
+        dp.life += dt;
+        if (dp.life >= dp.maxLife) {
+          dustPuffs.splice(i, 1);
+          continue;
+        }
+        const t = dp.life / dp.maxLife;
+        dp.x += dp.vx * dt;
+        dp.y += dp.vy * dt;
+        dp.vx *= Math.pow(0.92, dt * 60);
+        dp.vy *= Math.pow(0.93, dt * 60);
+        const radius = dp.r + dp.grow * t * 0.7;
+        const alpha = dp.alpha * Math.sin(clamp(t * 1.15, 0, 1) * Math.PI * 0.5) * (1 - Math.pow(t, 1.3));
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.shadowColor = 'rgba(1, 56, 63, 0.28)';
+        ctx.shadowBlur = 4;
+        ctx.beginPath();
+        ctx.arc(dp.x, dp.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
 
-      // Door panels that no robot is currently emerging through
-      for (const d of doors) {
-        if (emergingDoors.has(d)) continue;
-        const { alpha, openProgress } = getDoorState(d);
-        if (alpha > 0.01) drawDoorsPanels(ctx, d, boil, alpha, openProgress);
+      // Draw wall crack dark voids & hairline branches behind robots
+      for (const c of cracks) {
+        const { alpha, splitFrac, openWidth } = getCrackState(c);
+        if (alpha > 0.01) drawCrackBackdrop(ctx, c, boil, alpha, splitFrac, openWidth);
+      }
+
+      // Track which cracks have a robot actively squeezing through (layered front/back)
+      const activeCrackRenders = new Set<CrackPortal>();
+      for (const r of renders) {
+        if (r.emergingCrack && r.clipBehindCrack) activeCrackRenders.add(r.emergingCrack);
+      }
+
+      // Draw crack edges for cracks with no robot emerging (including prying hands!)
+      for (const c of cracks) {
+        if (activeCrackRenders.has(c)) continue;
+        const { alpha, splitFrac, openWidth, handGripAmt } = getCrackState(c);
+        if (alpha > 0.01) drawCrackEdges(ctx, c, boil, alpha, splitFrac, openWidth, handGripAmt);
       }
 
       // Draw active robots (scaled to 0.25x)
       for (const r of renders) {
         const variant = ROBOT_VARIANTS[r.agent.variantIndex];
         const finalScale = r.agent.scale * BASE_SCALE;
+
+        // While squeezing through the crack, draw the far edge behind and clip the trailing back wall edge
+        if (r.emergingCrack && r.clipBehindCrack) {
+          const { alpha, splitFrac, openWidth } = getCrackState(r.emergingCrack);
+          if (alpha > 0.01) {
+            drawCrackEdges(ctx, r.emergingCrack, boil, alpha, splitFrac, openWidth, 0, r.emergingCrack.exitDir);
+          }
+        }
+
         ctx.save();
+        if (r.emergingCrack && r.clipBehindCrack) {
+          const c = r.emergingCrack;
+          const { openWidth } = getCrackState(c);
+          const halfW = openWidth * 0.44 * BASE_SCALE;
+          ctx.beginPath();
+          if (c.exitDir === 1) {
+            ctx.rect(c.x - halfW, 0, width - (c.x - halfW), height);
+          } else {
+            ctx.rect(0, 0, c.x + halfW, height);
+          }
+          ctx.clip();
+        }
+
         ctx.globalAlpha = r.agentAlpha;
         ctx.translate(r.renderX, r.renderY);
 
@@ -1671,12 +1979,25 @@ export function AIAgentOverlay() {
           r.brushTime,
           r.proneAmt,
           r.shrugAmt,
+          r.squeezeAmt,
         );
         ctx.restore();
 
-        if (r.emergingDoor) {
-          const { alpha, openProgress } = getDoorState(r.emergingDoor);
-          if (alpha > 0.01) drawDoorsPanels(ctx, r.emergingDoor, boil, alpha, openProgress);
+        // Draw foreground jagged lip on top while squeezing through
+        if (r.emergingCrack && r.clipBehindCrack) {
+          const { alpha, splitFrac, openWidth, handGripAmt } = getCrackState(r.emergingCrack);
+          if (alpha > 0.01) {
+            drawCrackEdges(
+              ctx,
+              r.emergingCrack,
+              boil,
+              alpha,
+              splitFrac,
+              openWidth,
+              handGripAmt,
+              (-r.emergingCrack.exitDir) as -1 | 1,
+            );
+          }
         }
       }
 
