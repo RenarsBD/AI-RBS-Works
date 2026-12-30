@@ -769,17 +769,17 @@ function createCrackPortal(x: number, y: number, exitDir: -1 | 1): CrackPortal {
     }
   }
   const branches: CrackBranch[] = [
-    { y: -56, side: -1, len: rand(18, 30), dy: rand(-16, -6), kink: rand(-5, 5) },
-    { y: -24, side: 1, len: rand(20, 32), dy: rand(-12, 0), kink: rand(-5, 5) },
-    { y: 18, side: -1, len: rand(16, 28), dy: rand(4, 14), kink: rand(-5, 5) },
-    { y: 58, side: 1, len: rand(18, 30), dy: rand(8, 20), kink: rand(-5, 5) },
+    { y: -56, side: -1, len: rand(26, 40), dy: rand(-16, -6), kink: rand(-5, 5) },
+    { y: -24, side: 1, len: rand(28, 44), dy: rand(-12, 0), kink: rand(-5, 5) },
+    { y: 18, side: -1, len: rand(24, 38), dy: rand(4, 14), kink: rand(-5, 5) },
+    { y: 58, side: 1, len: rand(26, 42), dy: rand(8, 20), kink: rand(-5, 5) },
   ];
 
   // Small scattered fracture lines that accumulate hit by hit before the wall breaks open
   const scatteredCracks: ScatteredCrack[] = [];
   const countPerHit = [3, 4, 4, 4, 3];
   for (let level = 1; level <= 5; level++) {
-    const spreadX = 12 + level * 9;
+    const spreadX = 18 + level * 12;
     const spreadY = 18 + level * 18;
     const n = countPerHit[level - 1];
     for (let k = 0; k < n; k++) {
@@ -787,7 +787,7 @@ function createCrackPortal(x: number, y: number, exitDir: -1 | 1): CrackPortal {
       const cy = rand(-spreadY, spreadY) + 4;
       // Mostly vertical-diagonal fractures converging around the wall seam
       const angle = rand(-Math.PI * 0.72, Math.PI * 0.72) + (Math.random() < 0.5 ? Math.PI * 0.5 : -Math.PI * 0.5);
-      const len = rand(12, 22 + level * 4.5);
+      const len = rand(12, 24 + level * 4.5);
       const x1 = cx - Math.cos(angle) * len * 0.5;
       const y1 = cy - Math.sin(angle) * len * 0.5;
       const x2 = cx + Math.cos(angle) * len * 0.5;
@@ -802,7 +802,7 @@ function createCrackPortal(x: number, y: number, exitDir: -1 | 1): CrackPortal {
         my: cy + perpY,
         x2,
         y2,
-        width: rand(2.2, 3.6 + level * 0.25),
+        width: rand(1.4, 2.3 + level * 0.16),
         seed: 100 + level * 17 + k * 3.1,
       });
     }
@@ -836,7 +836,7 @@ function getCrackGeometry(crack: CrackPortal, splitFrac: number, openWidth: numb
     const py = topY + span * t;
     // Taper to jagged points at top & bottom, bulge widest near chest/shoulders
     const bulge = Math.sin(t * Math.PI);
-    const widthProfile = Math.pow(Math.max(0, bulge), 0.72);
+    const widthProfile = Math.pow(Math.max(0, bulge), 0.58);
     const spine = crack.spineOffsets[i] * (0.45 + 0.55 * splitFrac);
     const halfW = openWidth * 0.5 * widthProfile;
     const jagL = (i % 2 === 1 ? -1 : 1) * 2.5 * widthProfile;
@@ -927,10 +927,10 @@ function drawCrackBackdrop(
   // Secondary radiating hairline fractures on the wall around the crack
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-  ctx.shadowColor = 'rgba(1, 56, 63, 0.45)';
-  ctx.shadowBlur = 3;
-  ctx.lineWidth = 2.8;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+  ctx.shadowColor = 'rgba(1, 56, 63, 0.22)';
+  ctx.shadowBlur = 2;
+  ctx.lineWidth = 1.7;
   for (let b = 0; b < crack.branches.length; b++) {
     const br = crack.branches[b];
     const bProgress = clamp((splitFrac - 0.35) / 0.5, 0, 1);
@@ -976,24 +976,24 @@ function drawCrackEdges(
   ctx.globalAlpha = alpha;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.shadowColor = 'rgba(1, 56, 63, 0.65)';
-  ctx.shadowBlur = 4;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+  ctx.shadowColor = 'rgba(1, 56, 63, 0.28)';
+  ctx.shadowBlur = 2.2;
 
   // Accumulating small scattered crack lines (visible from Hit 1 onward)
   if (sideOnly === undefined || sideOnly === -crack.exitDir) {
     const visibleLevel = Math.min(5, crack.hitCount);
     if (visibleLevel > 0) {
-      const fadeScattered = openWidth > 44 ? clamp(1 - (openWidth - 44) / 40, 0.35, 1) : 1;
+      const fadeScattered = openWidth > 56 ? clamp(1 - (openWidth - 56) / 44, 0.3, 1) : 1;
       ctx.save();
-      ctx.globalAlpha *= fadeScattered;
+      ctx.globalAlpha *= fadeScattered * 0.68;
       for (const sc of crack.scatteredCracks) {
         if (sc.hitLevel > visibleLevel) continue;
         // Skip center segments once the main dark cavity rips wide open
-        if (openWidth > 26 && Math.abs((sc.x1 + sc.x2) * 0.5) < openWidth * 0.34) continue;
+        if (openWidth > 32 && Math.abs((sc.x1 + sc.x2) * 0.5) < openWidth * 0.34) continue;
         ctx.lineWidth = sc.width;
         drawSketchLine(ctx, sc.x1, sc.y1, sc.mx, sc.my, boil, sc.seed);
-        ctx.lineWidth = sc.width * 0.78;
+        ctx.lineWidth = sc.width * 0.72;
         drawSketchLine(ctx, sc.mx, sc.my, sc.x2, sc.y2, boil, sc.seed + 0.6);
       }
       ctx.restore();
@@ -1004,7 +1004,7 @@ function drawCrackEdges(
     const { leftPts, rightPts } = getCrackGeometry(crack, splitFrac, openWidth);
 
     const drawLip = (pts: Point[], seedBase: number) => {
-      ctx.lineWidth = 5.2;
+      ctx.lineWidth = 3.1;
       ctx.beginPath();
       ctx.moveTo(pts[0].x, pts[0].y);
       for (let i = 1; i < pts.length; i++) {
@@ -1017,9 +1017,9 @@ function drawCrackEdges(
 
       // Subtle chalky secondary rim for torn depth
       ctx.save();
-      ctx.lineWidth = 2.6;
-      ctx.globalAlpha *= 0.6;
-      const outward = seedBase < 50 ? -5.5 : 5.5;
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha *= 0.34;
+      const outward = seedBase < 50 ? -4.5 : 4.5;
       ctx.beginPath();
       ctx.moveTo(pts[0].x + outward * 0.3, pts[0].y);
       for (let i = 1; i < pts.length - 1; i++) {
@@ -1054,14 +1054,15 @@ function drawCrackEdges(
 
       if (sideOnly === undefined || sideOnly === -crack.exitDir) {
         ctx.save();
-        ctx.lineWidth = 3.8;
+        ctx.globalAlpha *= 0.72;
+        ctx.lineWidth = 2.2;
         drawSketchLine(ctx, topMidX, topMidY, topKinkX, topKinkY, boil, 91.1);
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 1.4;
         drawSketchLine(ctx, topKinkX, topKinkY, topEndX, topEndY, boil, 91.7);
 
-        ctx.lineWidth = 3.8;
+        ctx.lineWidth = 2.2;
         drawSketchLine(ctx, botMidX, botMidY, botKinkX, botKinkY, boil, 92.3);
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 1.4;
         drawSketchLine(ctx, botKinkX, botKinkY, botEndX, botEndY, boil, 92.9);
         ctx.restore();
       }
@@ -1069,10 +1070,13 @@ function drawCrackEdges(
 
     // Wider jagged threshold highlight at the bottom where the robot trips
     if (sideOnly === undefined && splitFrac > 0.65) {
-      ctx.lineWidth = 4.4;
+      ctx.save();
+      ctx.globalAlpha *= 0.78;
+      ctx.lineWidth = 2.6;
       const botL = leftPts[leftPts.length - 1];
       const botR = rightPts[rightPts.length - 1];
-      drawSketchLine(ctx, botL.x - 24, botL.y + 1, botR.x + 24, botR.y + 1, boil, 95.3);
+      drawSketchLine(ctx, botL.x - 30, botL.y + 1, botR.x + 30, botR.y + 1, boil, 95.3);
+      ctx.restore();
     }
 
     // Peeking robot hands gripping the torn edges to pry the wall open
@@ -1409,32 +1413,32 @@ export function AIAgentOverlay() {
         openWidth = 0;
       } else if (t < h5) {
         // Narrow dark sliver opens after concrete starts falling
-        openWidth = 4 + 8 * clamp((t - h4) / 0.14, 0, 1);
+        openWidth = 6 + 10 * clamp((t - h4) / 0.14, 0, 1);
       } else if (t < h6) {
         // Cracks wider as bigger chunks fall out
-        openWidth = 12 + 18 * clamp((t - h5) / 0.16, 0, 1);
+        openWidth = 16 + 24 * clamp((t - h5) / 0.16, 0, 1);
       } else if (t < tPryEnd) {
         // Breakthrough! Hands grip edges and pry it wide open
         const u = clamp((t - h6) / (tPryEnd - h6), 0, 1);
         if (u < 0.42) {
           const p = u / 0.42;
-          openWidth = 30 + 24 * (1 - Math.pow(1 - p, 2));
+          openWidth = 40 + 30 * (1 - Math.pow(1 - p, 2));
         } else if (u < 0.58) {
           const p = (u - 0.42) / 0.16;
-          openWidth = 54 - 7 * Math.sin(p * Math.PI);
+          openWidth = 70 - 8 * Math.sin(p * Math.PI);
         } else {
           const p = (u - 0.58) / 0.42;
-          openWidth = 50 + 22 * (1 - Math.pow(1 - p, 2.2));
+          openWidth = 65 + 27 * (1 - Math.pow(1 - p, 2.2));
         }
         handGripAmt = clamp(u * 6, 0, 1) * (1 - clamp((u - 0.82) / 0.18, 0, 1));
       } else if (t < tSqueezeEnd) {
         // Bulge & flex as robot struggles through
         const u = (t - tPryEnd) / (tSqueezeEnd - tPryEnd);
-        openWidth = 68 + Math.sin(u * Math.PI) * 14 + Math.sin(u * Math.PI * 5) * 3;
+        openWidth = 86 + Math.sin(u * Math.PI) * 16 + Math.sin(u * Math.PI * 5) * 3;
       } else {
         // Relax gently while staying visibly cracked as the robot dusts off & walks away
         const u = clamp((t - tSqueezeEnd) / (c.lifetime - tSqueezeEnd), 0, 1);
-        openWidth = 66 - u * 22;
+        openWidth = 82 - u * 26;
       }
 
       const fadeOut =
